@@ -1,0 +1,769 @@
+<div class="oe-editor-shell" (dragover)="$event.preventDefault()" (drop)="onDropFile($event)">
+  <!-- Top Action Bar -->
+  <div class="docx-topbar">
+    <div class="topbar-group">
+      <button type="button" class="oe-btn oe-btn--sm" (click)="openDocxInput.click()">
+        <oe-icon name="folder" [size]="15" />
+        Open DOCX
+      </button>
+      <input
+        #openDocxInput
+        type="file"
+        class="sr-only"
+        tabindex="-1"
+        aria-label="Open a local Word DOCX file"
+        data-testid="docx-file-input"
+        accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        (change)="onFileInput($event)"
+      />
+      <button type="button" class="oe-btn oe-btn--sm" (click)="createBlankDocument()">
+        <oe-icon name="file-plus" [size]="15" />
+        New
+      </button>
+
+      @if (hasDocument()) {
+        <input
+          type="text"
+          class="oe-input doc-name-input"
+          aria-label="Word document filename"
+          data-testid="docx-filename-input"
+          [value]="fileName()"
+          (input)="fileName.set($any($event.target).value); scheduleAutosave()"
+        />
+
+        <span
+          class="oe-badge"
+          [class.oe-badge--success]="
+            autosave.status() === 'saved-browser' || autosave.status() === 'downloaded'
+          "
+          [class.oe-badge--warning]="autosave.status() === 'unsaved'"
+          [class.oe-badge--neutral]="
+            autosave.status() === 'idle' ||
+            autosave.status() === 'saving' ||
+            autosave.status() === 'session-only'
+          "
+          data-testid="docx-save-status"
+        >
+          {{ i18n.t('save.' + autosave.status()) }}
+        </span>
+      }
+    </div>
+
+    @if (hasDocument()) {
+      <div class="topbar-group">
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          data-testid="docx-undo-btn"
+          [disabled]="!canUndo()"
+          (click)="undo()"
+        >
+          <oe-icon name="undo" [size]="15" />
+          Undo
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          data-testid="docx-redo-btn"
+          [disabled]="!canRedo()"
+          (click)="redo()"
+        >
+          <oe-icon name="redo" [size]="15" />
+          Redo
+        </button>
+
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [class.oe-btn--active]="findOpen()"
+          data-testid="docx-find-btn"
+          (click)="findOpen.set(!findOpen())"
+        >
+          <oe-icon name="search" [size]="15" />
+          Find & Replace
+        </button>
+
+        @if (fidelityReport(); as rep) {
+          <button
+            type="button"
+            class="oe-btn oe-btn--sm"
+            data-testid="docx-fidelity-btn"
+            (click)="openFidelityReport()"
+          >
+            <oe-icon name="report" [size]="15" />
+            Fidelity ({{ rep.summary.unsupported + rep.summary.approximated }})
+          </button>
+        }
+
+        @if (originalBytes()) {
+          <button
+            type="button"
+            class="oe-btn oe-btn--sm"
+            [class.oe-btn--active]="referenceOpen()"
+            (click)="toggleReferencePreview()"
+          >
+            Original Preview
+          </button>
+        }
+
+        <button type="button" class="oe-btn oe-btn--sm" (click)="saveToBrowserNow()">
+          <oe-icon name="save" [size]="15" />
+          Save Local
+        </button>
+
+        <button
+          type="button"
+          class="oe-btn oe-btn--primary oe-btn--sm"
+          data-testid="docx-export-docx-btn"
+          (click)="exportDocx()"
+        >
+          <oe-icon name="download" [size]="15" />
+          Export DOCX
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          data-testid="docx-export-pdf-btn"
+          (click)="exportPdf()"
+        >
+          PDF
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          data-testid="docx-export-html-btn"
+          (click)="exportHtml()"
+        >
+          HTML
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          data-testid="docx-export-md-btn"
+          (click)="exportMarkdown()"
+        >
+          Markdown
+        </button>
+      </div>
+    }
+  </div>
+
+  <!-- Rich Text Formatting Toolbar -->
+  @if (hasDocument()) {
+    <div class="oe-editor-toolbar" role="toolbar" aria-label="Word formatting controls">
+      <div class="oe-toolbar-group">
+        <select
+          class="oe-select"
+          style="min-height: 28px; padding: 2px 6px"
+          aria-label="Paragraph style"
+          data-testid="docx-heading-select"
+          [value]="activeHeadingLevel()"
+          (change)="setHeadingLevel(+$any($event.target).value)"
+        >
+          <option [value]="0">Normal text</option>
+          <option [value]="1">Heading 1</option>
+          <option [value]="2">Heading 2</option>
+          <option [value]="3">Heading 3</option>
+          <option [value]="4">Heading 4</option>
+        </select>
+
+        <select
+          class="oe-select"
+          style="min-height: 28px; padding: 2px 6px"
+          aria-label="Font family"
+          [value]="activeFontFamily()"
+          (change)="setFontFamily($any($event.target).value)"
+        >
+          <option value="">Default Sans</option>
+          <option value="Georgia, serif">Georgia</option>
+          <option value="Times New Roman, serif">Times New Roman</option>
+          <option value="Arial, sans-serif">Arial</option>
+          <option value="Courier New, monospace">Courier New</option>
+        </select>
+
+        <select
+          class="oe-select"
+          style="min-height: 28px; padding: 2px 6px; width: 68px"
+          aria-label="Font size"
+          [value]="activeFontSize()"
+          (change)="setFontSize($any($event.target).value)"
+        >
+          <option value="11px">11</option>
+          <option value="12px">12</option>
+          <option value="14px">14</option>
+          <option value="16px">16</option>
+          <option value="18px">18</option>
+          <option value="24px">24</option>
+          <option value="32px">32</option>
+        </select>
+      </div>
+
+      <div class="oe-toolbar-group">
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm oe-btn--icon"
+          [class.oe-btn--active]="isActive('bold')"
+          aria-label="Bold"
+          data-testid="docx-bold-btn"
+          (mousedown)="$event.preventDefault()"
+          (click)="toggleBold()"
+        >
+          <oe-icon name="bold" [size]="15" />
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm oe-btn--icon"
+          [class.oe-btn--active]="isActive('italic')"
+          aria-label="Italic"
+          data-testid="docx-italic-btn"
+          (mousedown)="$event.preventDefault()"
+          (click)="toggleItalic()"
+        >
+          <oe-icon name="italic" [size]="15" />
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm oe-btn--icon"
+          [class.oe-btn--active]="isActive('underline')"
+          aria-label="Underline"
+          (mousedown)="$event.preventDefault()"
+          (click)="toggleUnderline()"
+        >
+          <oe-icon name="underline" [size]="15" />
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm oe-btn--icon"
+          [class.oe-btn--active]="isActive('strike')"
+          aria-label="Strikethrough"
+          (mousedown)="$event.preventDefault()"
+          (click)="toggleStrike()"
+        >
+          <oe-icon name="strike" [size]="15" />
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [class.oe-btn--active]="isActive('superscript')"
+          title="Superscript"
+          (mousedown)="$event.preventDefault()"
+          (click)="toggleSuperscript()"
+        >
+          X<sup>2</sup>
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [class.oe-btn--active]="isActive('subscript')"
+          title="Subscript"
+          (mousedown)="$event.preventDefault()"
+          (click)="toggleSubscript()"
+        >
+          X<sub>2</sub>
+        </button>
+        <input
+          type="color"
+          aria-label="Text color"
+          title="Text color"
+          [value]="textColor()"
+          (input)="setTextColor($any($event.target).value)"
+        />
+        <input
+          type="color"
+          aria-label="Highlight color"
+          title="Text highlight color"
+          [value]="highlightColor()"
+          (input)="setHighlightColor($any($event.target).value)"
+        />
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          title="Clear formatting"
+          (mousedown)="$event.preventDefault()"
+          (click)="clearFormatting()"
+        >
+          Clear
+        </button>
+      </div>
+
+      <div class="oe-toolbar-group">
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm oe-btn--icon"
+          [class.oe-btn--active]="isTextAlign('left')"
+          aria-label="Align left"
+          (mousedown)="$event.preventDefault()"
+          (click)="setAlign('left')"
+        >
+          <oe-icon name="align-left" [size]="15" />
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm oe-btn--icon"
+          [class.oe-btn--active]="isTextAlign('center')"
+          aria-label="Align center"
+          (mousedown)="$event.preventDefault()"
+          (click)="setAlign('center')"
+        >
+          <oe-icon name="align-center" [size]="15" />
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm oe-btn--icon"
+          [class.oe-btn--active]="isTextAlign('right')"
+          aria-label="Align right"
+          (mousedown)="$event.preventDefault()"
+          (click)="setAlign('right')"
+        >
+          <oe-icon name="align-right" [size]="15" />
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm oe-btn--icon"
+          [class.oe-btn--active]="isTextAlign('justify')"
+          aria-label="Justify"
+          (mousedown)="$event.preventDefault()"
+          (click)="setAlign('justify')"
+        >
+          <oe-icon name="align-justify" [size]="15" />
+        </button>
+      </div>
+
+      <div class="oe-toolbar-group">
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm oe-btn--icon"
+          [class.oe-btn--active]="isActive('bulletList')"
+          aria-label="Bulleted list"
+          (mousedown)="$event.preventDefault()"
+          (click)="toggleBulletList()"
+        >
+          <oe-icon name="list-bullet" [size]="15" />
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm oe-btn--icon"
+          [class.oe-btn--active]="isActive('orderedList')"
+          aria-label="Numbered list"
+          (mousedown)="$event.preventDefault()"
+          (click)="toggleOrderedList()"
+        >
+          <oe-icon name="list-number" [size]="15" />
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          title="Decrease indent"
+          (mousedown)="$event.preventDefault()"
+          (click)="decreaseIndent()"
+        >
+          ←
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          title="Increase indent"
+          (mousedown)="$event.preventDefault()"
+          (click)="increaseIndent()"
+        >
+          →
+        </button>
+      </div>
+
+      <div class="oe-toolbar-group">
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          data-testid="docx-insert-link-btn"
+          (click)="promptHyperlink()"
+        >
+          <oe-icon name="link" [size]="15" />
+          Link
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          data-testid="docx-insert-image-btn"
+          (click)="insertImgInput.click()"
+        >
+          <oe-icon name="image" [size]="15" />
+          Image
+        </button>
+        <input
+          #insertImgInput
+          type="file"
+          class="sr-only"
+          tabindex="-1"
+          aria-label="Insert local image into Word document"
+          data-testid="docx-image-file-input"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          (change)="onInsertImage($event)"
+        />
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          data-testid="docx-insert-table-btn"
+          (click)="insertTable()"
+        >
+          <oe-icon name="table" [size]="15" />
+          Table
+        </button>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="insertHorizontalRule()">HR</button>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="insertPageBreak()">
+          Page Break
+        </button>
+      </div>
+    </div>
+
+    <!-- Contextual Table Editing Strip -->
+    @if (inTable()) {
+      <div
+        class="table-toolbar"
+        role="toolbar"
+        aria-label="Table editing tools"
+        data-testid="docx-table-toolbar"
+      >
+        <strong>Table:</strong>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="runTableCmd('addRowBefore')">
+          +Row Above
+        </button>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="runTableCmd('addRowAfter')">
+          +Row Below
+        </button>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="runTableCmd('deleteRow')">
+          -Row
+        </button>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="runTableCmd('addColumnBefore')">
+          +Col Left
+        </button>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="runTableCmd('addColumnAfter')">
+          +Col Right
+        </button>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="runTableCmd('deleteColumn')">
+          -Col
+        </button>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="runTableCmd('mergeCells')">
+          Merge
+        </button>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="runTableCmd('splitCell')">
+          Split
+        </button>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="runTableCmd('toggleHeaderRow')">
+          Header Row
+        </button>
+        <label style="display: inline-flex; align-items: center; gap: 4px">
+          Cell Fill
+          <input
+            type="color"
+            value="#f1f5f9"
+            (input)="setCellBackground($any($event.target).value)"
+          />
+        </label>
+        <button
+          type="button"
+          class="oe-btn oe-btn--danger oe-btn--sm"
+          (click)="runTableCmd('deleteTable')"
+        >
+          Delete Table
+        </button>
+      </div>
+    }
+
+    <!-- Find & Replace Strip -->
+    @if (findOpen()) {
+      <div class="find-bar" role="search" aria-label="Find and replace text">
+        <input
+          type="search"
+          class="oe-input"
+          placeholder="Find..."
+          aria-label="Find text"
+          data-testid="docx-find-input"
+          [value]="findQuery()"
+          (input)="findQuery.set($any($event.target).value)"
+          (keydown.enter)="findNext()"
+        />
+        <input
+          type="text"
+          class="oe-input"
+          placeholder="Replace with..."
+          aria-label="Replacement text"
+          data-testid="docx-replace-input"
+          [value]="replaceQuery()"
+          (input)="replaceQuery.set($any($event.target).value)"
+        />
+        <label style="display: inline-flex; align-items: center; gap: 4px">
+          <input
+            type="checkbox"
+            [checked]="findCaseSensitive()"
+            (change)="findCaseSensitive.set($any($event.target).checked)"
+          />
+          Case
+        </label>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="findNext()">Find Next</button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          data-testid="docx-replace-one-btn"
+          (click)="replaceCurrent()"
+        >
+          Replace
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--primary oe-btn--sm"
+          data-testid="docx-replace-all-btn"
+          (click)="replaceAll()"
+        >
+          Replace All
+        </button>
+        @if (lastMatchCount() !== null) {
+          <span data-testid="docx-find-status">{{ lastMatchCount() }} match(es)</span>
+        }
+        <button
+          type="button"
+          class="oe-btn oe-btn--ghost oe-btn--icon oe-btn--sm"
+          aria-label="Close find and replace"
+          (click)="findOpen.set(false)"
+        >
+          <oe-icon name="close" [size]="14" />
+        </button>
+      </div>
+    }
+  }
+
+  <!-- Workspace Body -->
+  <div class="oe-editor-body">
+    @if (!hasDocument()) {
+      <div class="empty-workspace">
+        <div class="empty-card">
+          <oe-icon name="docx" [size]="42" />
+          <h1 style="margin: 0; font-size: 22px">OpenEdit Word (DOCX) Editor</h1>
+          <p style="margin: 0; color: var(--oe-text-secondary); font-size: 14px">
+            Open a local .docx document or start from a blank page. Edit rich text, tables, images,
+            and links locally with full OOXML fidelity reporting.
+          </p>
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: center">
+            <button type="button" class="oe-btn oe-btn--primary" (click)="openDocxInput.click()">
+              <oe-icon name="upload" [size]="16" />
+              Open Local DOCX
+            </button>
+            <button type="button" class="oe-btn" (click)="createBlankDocument()">
+              <oe-icon name="file-plus" [size]="16" />
+              Blank Document
+            </button>
+            <button
+              type="button"
+              class="oe-btn"
+              data-testid="docx-open-sample-btn"
+              (click)="loadSampleDocx()"
+            >
+              Load Sample DOCX
+            </button>
+          </div>
+        </div>
+      </div>
+    } @else {
+      <!-- Editable Paged Document Canvas -->
+      <div class="oe-editor-workspace">
+        <div class="paged-canvas">
+          <div
+            class="page-sheet"
+            [style.width.px]="pageWidthPx()"
+            [style.min-height.px]="pageMinHeightPx()"
+            [style.padding-top.px]="pageSettings().marginTopIn * 96"
+            [style.padding-bottom.px]="pageSettings().marginBottomIn * 96"
+            [style.padding-left.px]="pageSettings().marginLeftIn * 96"
+            [style.padding-right.px]="pageSettings().marginRightIn * 96"
+            [style.background]="pageSettings().pageBackground"
+            [style.transform]="'scale(' + zoom() + ')'"
+          >
+            @if (pageSettings().headerText) {
+              <div class="page-header-strip">{{ pageSettings().headerText }}</div>
+            }
+
+            <div #editorHost class="editor-mount" data-testid="docx-editor-host"></div>
+
+            @if (pageSettings().footerText) {
+              <div class="page-footer-strip">{{ pageSettings().footerText }}</div>
+            }
+          </div>
+        </div>
+      </div>
+
+      <!-- Optional Original Document Reference Preview (docx-preview) -->
+      @if (referenceOpen()) {
+        <section class="reference-pane" aria-label="Original uploaded document preview">
+          <div class="reference-header">
+            <span>
+              <strong>Original Reference Preview</strong> — Uploaded layout only (not live edits)
+            </span>
+            <button
+              type="button"
+              class="oe-btn oe-btn--ghost oe-btn--icon oe-btn--sm"
+              aria-label="Close reference preview"
+              (click)="referenceOpen.set(false)"
+            >
+              <oe-icon name="close" [size]="14" />
+            </button>
+          </div>
+          <div #referenceContainer class="reference-body"></div>
+        </section>
+      }
+
+      <!-- Right Page Settings & Contextual Inspector -->
+      <aside class="oe-editor-properties" aria-label="Document page settings">
+        @if (selectedImageSelected()) {
+          <div class="prop-section">
+            <h3>Selected Image</h3>
+            <label class="prop-field">
+              Width (%)
+              <input
+                type="range"
+                min="15"
+                max="100"
+                [value]="selectedImageWidthPct()"
+                (input)="updateSelectedImage({ width: $any($event.target).value + '%' })"
+              />
+            </label>
+            <label class="prop-field">
+              Alt Text
+              <input
+                type="text"
+                class="oe-input"
+                [value]="selectedImageAlt()"
+                (input)="updateSelectedImage({ alt: $any($event.target).value })"
+              />
+            </label>
+            <div class="prop-row">
+              <button
+                type="button"
+                class="oe-btn oe-btn--sm"
+                (click)="updateSelectedImage({ align: 'left' })"
+              >
+                Left
+              </button>
+              <button
+                type="button"
+                class="oe-btn oe-btn--sm"
+                (click)="updateSelectedImage({ align: 'center' })"
+              >
+                Center
+              </button>
+              <button
+                type="button"
+                class="oe-btn oe-btn--sm"
+                (click)="updateSelectedImage({ align: 'right' })"
+              >
+                Right
+              </button>
+            </div>
+            <button
+              type="button"
+              class="oe-btn oe-btn--danger oe-btn--sm"
+              (click)="deleteSelectedImage()"
+            >
+              Delete Image
+            </button>
+          </div>
+        }
+
+        <div class="prop-section">
+          <h3>Page Setup</h3>
+          <label class="prop-field">
+            Page Size
+            <select
+              class="oe-select"
+              [value]="pageSettings().pageSize"
+              (change)="patchPageSettings({ pageSize: $any($event.target).value })"
+            >
+              <option value="Letter">US Letter (8.5 × 11 in)</option>
+              <option value="A4">A4 (210 × 297 mm)</option>
+              <option value="Legal">US Legal (8.5 × 14 in)</option>
+            </select>
+          </label>
+          <label class="prop-field">
+            Orientation
+            <select
+              class="oe-select"
+              [value]="pageSettings().orientation"
+              (change)="patchPageSettings({ orientation: $any($event.target).value })"
+            >
+              <option value="portrait">Portrait</option>
+              <option value="landscape">Landscape</option>
+            </select>
+          </label>
+          <label class="prop-field">
+            Margins (inches)
+            <input
+              type="number"
+              min="0.25"
+              max="2.5"
+              step="0.25"
+              class="oe-input"
+              [value]="pageSettings().marginTopIn"
+              (input)="setUniformMargin(+$any($event.target).value || 1)"
+            />
+          </label>
+          <label class="prop-field">
+            Header Text
+            <input
+              type="text"
+              class="oe-input"
+              placeholder="Optional document header..."
+              [value]="pageSettings().headerText"
+              (input)="patchPageSettings({ headerText: $any($event.target).value })"
+            />
+          </label>
+          <label class="prop-field">
+            Footer Text
+            <input
+              type="text"
+              class="oe-input"
+              placeholder="Optional document footer..."
+              [value]="pageSettings().footerText"
+              (input)="patchPageSettings({ footerText: $any($event.target).value })"
+            />
+          </label>
+        </div>
+
+        <div class="prop-section">
+          <h3>View & Print</h3>
+          <div class="prop-row">
+            <button type="button" class="oe-btn oe-btn--sm" (click)="adjustZoom(-0.1)">-</button>
+            <span>{{ Math.round(zoom() * 100) }}%</span>
+            <button type="button" class="oe-btn oe-btn--sm" (click)="adjustZoom(0.1)">+</button>
+            <button type="button" class="oe-btn oe-btn--sm" (click)="zoom.set(1)">100%</button>
+          </div>
+          <button type="button" class="oe-btn oe-btn--sm" (click)="printPreview()">
+            Print Preview
+          </button>
+          <p style="margin: 0; font-size: 11.5px; color: var(--oe-text-muted)">
+            Note: Browser pagination approximates Microsoft Word layout and may wrap lines
+            differently across fonts.
+          </p>
+        </div>
+      </aside>
+    }
+  </div>
+
+  <!-- Status Bar -->
+  @if (hasDocument()) {
+    <div class="oe-editor-statusbar">
+      <div style="display: flex; gap: 12px" data-testid="docx-stats">
+        <span
+          >Words: <strong>{{ wordCount() }}</strong></span
+        >
+        <span
+          >Characters: <strong>{{ charCount() }}</strong></span
+        >
+        @if (selectionWordCount() > 0) {
+          <span>Selected: {{ selectionWordCount() }} words</span>
+        }
+      </div>
+      <div>
+        {{ pageSettings().pageSize }} · {{ pageSettings().orientation }} · Zoom:
+        {{ Math.round(zoom() * 100) }}%
+      </div>
+    </div>
+  }
+</div>
