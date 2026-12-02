@@ -14,6 +14,7 @@ import type {
   PDFPageProxy,
   RenderTask,
 } from 'pdfjs-dist';
+import { resolveAppAssetUrl } from '../../../core/configuration/app-config';
 import { DocumentCapabilities, DocumentMetadata } from '../../../core/models/document.models';
 import {
   NormalizedRect,
@@ -56,7 +57,7 @@ export class PdfDocumentService {
 
   private configureWorker(): void {
     if (this.workerConfigured) return;
-    pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdfjs/pdf.worker.min.mjs';
+    pdfjsLib.GlobalWorkerOptions.workerSrc = resolveAppAssetUrl('assets/pdfjs/pdf.worker.min.mjs');
     this.workerConfigured = true;
   }
 
@@ -112,10 +113,10 @@ export class PdfDocumentService {
     // Pass a separate copy to PDF.js because the worker may transfer/detach its ArrayBuffer
     const loadingTask = pdfjsLib.getDocument({
       data: originalCopy.slice(),
-      cMapUrl: '/assets/pdfjs/cmaps/',
+      cMapUrl: resolveAppAssetUrl('assets/pdfjs/cmaps/'),
       cMapPacked: true,
-      standardFontDataUrl: '/assets/pdfjs/standard_fonts/',
-      wasmUrl: '/assets/pdfjs/wasm/',
+      standardFontDataUrl: resolveAppAssetUrl('assets/pdfjs/standard_fonts/'),
+      wasmUrl: resolveAppAssetUrl('assets/pdfjs/wasm/'),
     });
 
     if (options?.passwordProvider) {

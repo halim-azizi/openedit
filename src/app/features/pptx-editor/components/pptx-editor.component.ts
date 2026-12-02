@@ -11,7 +11,10 @@ import {
   viewChild,
 } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { PERSISTENCE_SCHEMA_VERSION } from '../../../core/configuration/app-config';
+import {
+  PERSISTENCE_SCHEMA_VERSION,
+  resolveAppAssetUrl,
+} from '../../../core/configuration/app-config';
 import { HasUnsavedChanges } from '../../../core/guards/unsaved-changes.guard';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import {
@@ -286,7 +289,10 @@ export class PptxEditorComponent implements OnInit, OnDestroy, HasUnsavedChanges
   }
 
   async loadSamplePptx(): Promise<void> {
-    await this.loadFromUrl('/assets/samples/sample-deck.pptx', 'sample-deck.pptx');
+    await this.loadFromUrl(
+      resolveAppAssetUrl('assets/samples/sample-deck.pptx'),
+      'sample-deck.pptx',
+    );
   }
 
   private async loadFromUrl(url: string, name: string): Promise<void> {

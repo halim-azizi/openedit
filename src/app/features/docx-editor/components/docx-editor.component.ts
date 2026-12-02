@@ -20,7 +20,10 @@ import TextAlign from '@tiptap/extension-text-align';
 import { Color, FontFamily, FontSize, LineHeight, TextStyle } from '@tiptap/extension-text-style';
 import StarterKit from '@tiptap/starter-kit';
 import { renderAsync as renderDocxPreview } from 'docx-preview';
-import { PERSISTENCE_SCHEMA_VERSION } from '../../../core/configuration/app-config';
+import {
+  PERSISTENCE_SCHEMA_VERSION,
+  resolveAppAssetUrl,
+} from '../../../core/configuration/app-config';
 import { HasUnsavedChanges } from '../../../core/guards/unsaved-changes.guard';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import {
@@ -226,7 +229,10 @@ export class DocxEditorComponent implements OnInit, OnDestroy, HasUnsavedChanges
   }
 
   async loadSampleDocx(): Promise<void> {
-    await this.loadFromUrl('/assets/samples/sample-document.docx', 'sample-document.docx');
+    await this.loadFromUrl(
+      resolveAppAssetUrl('assets/samples/sample-document.docx'),
+      'sample-document.docx',
+    );
   }
 
   private async loadFromUrl(url: string, name: string): Promise<void> {

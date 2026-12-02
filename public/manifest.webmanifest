@@ -6,8 +6,8 @@
   "background_color": "#0f172a",
   "display": "standalone",
   "orientation": "any",
-  "scope": "/",
-  "start_url": "/",
+  "scope": "./",
+  "start_url": "./",
   "categories": ["productivity", "utilities"],
   "icons": [
     {

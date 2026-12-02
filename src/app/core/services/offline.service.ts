@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { SwUpdate } from '@angular/service-worker';
+import { resolveAppAssetUrl } from '../configuration/app-config';
 import { NotificationService } from './notification.service';
 
 export type OfflineReadinessState = 'online' | 'offline' | 'preparing' | 'ready' | 'unavailable';
@@ -155,9 +156,9 @@ export class OfflineService {
 
       // Ensure critical local static resources are reachable & warmed
       const criticalUrls = [
-        '/manifest.webmanifest',
-        '/assets/pdfjs/pdf.worker.min.mjs',
-        '/icons/icon-192.svg',
+        resolveAppAssetUrl('manifest.webmanifest'),
+        resolveAppAssetUrl('assets/pdfjs/pdf.worker.min.mjs'),
+        resolveAppAssetUrl('icons/icon-192.svg'),
       ];
       for (const url of criticalUrls) {
         try {

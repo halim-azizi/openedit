@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { resolveAppAssetUrl } from '../../core/configuration/app-config';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { DocumentType } from '../../core/models/document.models';
 import { PersistenceService } from '../../core/persistence/persistence.service';
@@ -371,7 +372,7 @@ import { IconComponent } from '../../shared/components/icon.component';
             type="button"
             class="oe-btn"
             data-testid="sample-pdf-btn"
-            (click)="openSample('pdf', '/assets/samples/sample-report.pdf', 'sample-report.pdf')"
+            (click)="openSample('pdf', 'assets/samples/sample-report.pdf', 'sample-report.pdf')"
           >
             <oe-icon name="pdf" [size]="16" />
             {{ i18n.t('home.samplePdf') }}
@@ -381,7 +382,7 @@ import { IconComponent } from '../../shared/components/icon.component';
             class="oe-btn"
             data-testid="sample-docx-btn"
             (click)="
-              openSample('docx', '/assets/samples/sample-document.docx', 'sample-document.docx')
+              openSample('docx', 'assets/samples/sample-document.docx', 'sample-document.docx')
             "
           >
             <oe-icon name="docx" [size]="16" />
@@ -391,7 +392,7 @@ import { IconComponent } from '../../shared/components/icon.component';
             type="button"
             class="oe-btn"
             data-testid="sample-pptx-btn"
-            (click)="openSample('pptx', '/assets/samples/sample-deck.pptx', 'sample-deck.pptx')"
+            (click)="openSample('pptx', 'assets/samples/sample-deck.pptx', 'sample-deck.pptx')"
           >
             <oe-icon name="pptx" [size]="16" />
             {{ i18n.t('home.samplePptx') }}
@@ -542,7 +543,7 @@ export class HomeComponent {
   }
 
   openSample(type: DocumentType, url: string, name: string): void {
-    void this.handoff.openSample(type, url, name);
+    void this.handoff.openSample(type, resolveAppAssetUrl(url), name);
   }
 
   resumeSession(id: string, type: DocumentType): void {

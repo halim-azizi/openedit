@@ -70,3 +70,19 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   defaultRedactionDpi: 200,
   locale: 'en-US',
 };
+
+/**
+ * Resolves a static asset path relative to the document's <base href> so the app
+ * works identically at both root ("/") and GitHub Pages subpaths (e.g. "/openedit/").
+ */
+export function resolveAppAssetUrl(relativePath: string): string {
+  const clean = relativePath.replace(/^\/+/, '');
+  if (typeof document !== 'undefined' && document.baseURI) {
+    try {
+      return new URL(clean, document.baseURI).toString();
+    } catch {
+      // fall through
+    }
+  }
+  return `/${clean}`;
+}
