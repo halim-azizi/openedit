@@ -3,8 +3,8 @@
 Last updated: 2026-12-02
 
 ## Overall Status
-- **Current Phase**: Phase 2 — Complete PDF Editor
-- **Next Actionable Task**: Implement complete PDF editor (PDF.js local rendering, virtualization, annotations, AcroForms, cover-and-replace, page management, search, true secure redaction, and export).
+- **Current Phase**: Phase 3 — Complete DOCX Editor
+- **Next Actionable Task**: Implement DOCX OOXML import + fidelity analyzer, TipTap v3 rich-text editor, table/image editing, find & replace, page view, reference preview, and DOCX/PDF/HTML/Markdown exports.
 
 ## Phase Checklist
 
@@ -19,17 +19,17 @@ Last updated: 2026-12-02
 - [x] Phase 1 verification (`lint`, `format:check`, `build`, `test:ci`, `e2e`) (`VERIFIED`)
 
 ### Phase 2 — Complete PDF Editor
-- [ ] Local PDF.js worker, CMaps, and standard fonts setup (`NOT STARTED`)
-- [ ] PDF loading, password prompt, blank PDF, metadata (`NOT STARTED`)
-- [ ] Virtualized rendering, text layer, thumbnails, zoom/fit (`NOT STARTED`)
-- [ ] Interactive annotations (text, highlight/underline/strike, draw, shapes, notes, images, signatures, stamps) (`NOT STARTED`)
-- [ ] AcroForm filling, reset, persistence, flattening (`NOT STARTED`)
-- [ ] Cover-and-replace text editing with security warnings (`NOT STARTED`)
-- [ ] Page management (reorder, rotate, delete, duplicate, blank, merge, extract, split + ZIP) (`NOT STARTED`)
-- [ ] Full-document PDF search (`NOT STARTED`)
-- [ ] True secure PDF redaction (rasterize-and-rebuild + security tests) (`NOT STARTED`)
-- [ ] PDF export & round-trip verification (`NOT STARTED`)
-- [ ] Phase 2 verification (`NOT STARTED`)
+- [x] Local PDF.js worker, CMaps, and standard fonts setup (`VERIFIED`)
+- [x] PDF loading, password prompt, blank PDF, metadata (`VERIFIED`)
+- [x] Virtualized rendering, text layer, thumbnails, zoom/fit (`VERIFIED`)
+- [x] Interactive annotations (text, highlight/underline/strike, draw, shapes, notes, images, signatures, stamps) (`VERIFIED`)
+- [x] AcroForm filling, reset, persistence, flattening (`VERIFIED`)
+- [x] Cover-and-replace text editing with security warnings (`VERIFIED`)
+- [x] Page management (reorder, rotate, delete, duplicate, blank, merge, extract, split + ZIP) (`VERIFIED`)
+- [x] Full-document PDF search (`VERIFIED`)
+- [x] True secure PDF redaction (rasterize-and-rebuild + security tests) (`VERIFIED`)
+- [x] PDF export & round-trip verification (`VERIFIED`)
+- [x] Phase 2 verification (`VERIFIED`)
 
 ### Phase 3 — Complete DOCX Editor
 - [ ] Secure OOXML DOCX import & fidelity analyzer (`NOT STARTED`)

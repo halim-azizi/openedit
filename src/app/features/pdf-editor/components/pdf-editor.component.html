@@ -1,0 +1,1014 @@
+<div class="oe-editor-shell" (dragover)="$event.preventDefault()" (drop)="onDropFile($event)">
+  <!-- Top Document Action Bar -->
+  <div class="pdf-topbar">
+    <div class="topbar-left">
+      <button type="button" class="oe-btn oe-btn--sm" (click)="openFileInput.click()">
+        <oe-icon name="folder" [size]="15" />
+        Open PDF
+      </button>
+      <input
+        #openFileInput
+        type="file"
+        class="sr-only"
+        tabindex="-1"
+        aria-label="Open a local PDF file"
+        data-testid="pdf-file-input"
+        accept=".pdf,application/pdf"
+        (change)="onFileInput($event)"
+      />
+      <button type="button" class="oe-btn oe-btn--sm" (click)="createBlankPdf()">
+        <oe-icon name="file-plus" [size]="15" />
+        New
+      </button>
+
+      @if (hasDocument()) {
+        <input
+          type="text"
+          class="oe-input doc-name-input"
+          aria-label="PDF output filename"
+          data-testid="pdf-filename-input"
+          [value]="fileName()"
+          (input)="fileName.set($any($event.target).value); scheduleAutosave()"
+        />
+
+        <span
+          class="oe-badge"
+          [class.oe-badge--success]="
+            autosave.status() === 'saved-browser' || autosave.status() === 'downloaded'
+          "
+          [class.oe-badge--warning]="autosave.status() === 'unsaved'"
+          [class.oe-badge--danger]="autosave.status() === 'error'"
+          [class.oe-badge--neutral]="
+            autosave.status() === 'idle' ||
+            autosave.status() === 'saving' ||
+            autosave.status() === 'session-only'
+          "
+          data-testid="pdf-save-status"
+        >
+          {{ i18n.t('save.' + autosave.status()) }}
+        </span>
+      }
+    </div>
+
+    @if (hasDocument()) {
+      <div class="topbar-right">
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          data-testid="pdf-undo-btn"
+          [disabled]="!history().canUndo()"
+          [title]="'Undo ' + history().undoLabel()"
+          (click)="undo()"
+        >
+          <oe-icon name="undo" [size]="15" />
+          Undo
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          data-testid="pdf-redo-btn"
+          [disabled]="!history().canRedo()"
+          [title]="'Redo ' + history().redoLabel()"
+          (click)="redo()"
+        >
+          <oe-icon name="redo" [size]="15" />
+          Redo
+        </button>
+
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [class.oe-btn--active]="searchOpen()"
+          data-testid="pdf-search-toggle-btn"
+          (click)="toggleSearch()"
+        >
+          <oe-icon name="search" [size]="15" />
+          Find
+        </button>
+
+        <button type="button" class="oe-btn oe-btn--sm" (click)="saveToBrowserNow()">
+          <oe-icon name="save" [size]="15" />
+          Save Local
+        </button>
+
+        <button
+          type="button"
+          class="oe-btn oe-btn--primary oe-btn--sm"
+          data-testid="pdf-export-btn"
+          [disabled]="isBusy()"
+          (click)="exportNormalPdf()"
+        >
+          <oe-icon name="download" [size]="15" />
+          Export PDF
+        </button>
+
+        @if (redactionCount() > 0) {
+          <button
+            type="button"
+            class="oe-btn oe-btn--danger oe-btn--sm"
+            data-testid="pdf-secure-redact-export-btn"
+            [disabled]="isBusy()"
+            (click)="openSecureRedactExport()"
+          >
+            <oe-icon name="redact" [size]="15" />
+            Secure Redact Export ({{ redactionCount() }})
+          </button>
+        }
+      </div>
+    }
+  </div>
+
+  <!-- Context-Aware Annotation & Zoom Toolbar -->
+  @if (hasDocument()) {
+    <div class="oe-editor-toolbar" role="toolbar" aria-label="PDF editing tools">
+      <div class="oe-toolbar-group">
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm oe-btn--ghost"
+          [class.oe-btn--active]="sidebarOpen()"
+          aria-label="Toggle pages sidebar"
+          (click)="sidebarOpen.set(!sidebarOpen())"
+        >
+          <oe-icon name="pages" [size]="16" />
+          Pages
+        </button>
+      </div>
+
+      <div class="oe-toolbar-group">
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [class.oe-btn--active]="activeTool() === 'select'"
+          data-testid="tool-select"
+          title="Select & move annotations"
+          (click)="activeTool.set('select')"
+        >
+          <oe-icon name="select" [size]="15" />
+          Select
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [class.oe-btn--active]="activeTool() === 'text'"
+          data-testid="tool-text"
+          title="Add text annotation"
+          (click)="activeTool.set('text')"
+        >
+          <oe-icon name="text" [size]="15" />
+          Text
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [class.oe-btn--active]="activeTool() === 'highlight'"
+          data-testid="tool-highlight"
+          title="Highlight text or area"
+          (click)="activeTool.set('highlight')"
+        >
+          <oe-icon name="highlight" [size]="15" />
+          Highlight
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [class.oe-btn--active]="activeTool() === 'underline'"
+          title="Underline text or area"
+          (click)="activeTool.set('underline')"
+        >
+          <oe-icon name="underline" [size]="15" />
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [class.oe-btn--active]="activeTool() === 'strike'"
+          title="Strikethrough text or area"
+          (click)="activeTool.set('strike')"
+        >
+          <oe-icon name="strike" [size]="15" />
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [class.oe-btn--active]="activeTool() === 'draw'"
+          data-testid="tool-draw"
+          title="Freehand draw"
+          (click)="activeTool.set('draw')"
+        >
+          <oe-icon name="pen" [size]="15" />
+          Draw
+        </button>
+      </div>
+
+      <div class="oe-toolbar-group">
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [class.oe-btn--active]="activeTool() === 'rect'"
+          data-testid="tool-rect"
+          title="Rectangle"
+          (click)="activeTool.set('rect')"
+        >
+          <oe-icon name="rect" [size]="15" />
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [class.oe-btn--active]="activeTool() === 'ellipse'"
+          title="Ellipse"
+          (click)="activeTool.set('ellipse')"
+        >
+          <oe-icon name="ellipse" [size]="15" />
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [class.oe-btn--active]="activeTool() === 'line'"
+          title="Straight line"
+          (click)="activeTool.set('line')"
+        >
+          <oe-icon name="line" [size]="15" />
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [class.oe-btn--active]="activeTool() === 'arrow'"
+          title="Arrow"
+          (click)="activeTool.set('arrow')"
+        >
+          <oe-icon name="arrow" [size]="15" />
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [class.oe-btn--active]="activeTool() === 'note'"
+          title="Sticky note"
+          (click)="activeTool.set('note')"
+        >
+          <oe-icon name="note" [size]="15" />
+          Note
+        </button>
+      </div>
+
+      <div class="oe-toolbar-group">
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          data-testid="tool-image"
+          title="Insert local image"
+          (click)="imageInput.click()"
+        >
+          <oe-icon name="image" [size]="15" />
+          Image
+        </button>
+        <input
+          #imageInput
+          type="file"
+          class="sr-only"
+          tabindex="-1"
+          aria-label="Insert image onto current PDF page"
+          accept="image/png,image/jpeg,image/webp"
+          (change)="onInsertImageFile($event)"
+        />
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          data-testid="tool-signature"
+          title="Insert visual signature"
+          (click)="openSignatureDialog()"
+        >
+          <oe-icon name="signature" [size]="15" />
+          Sign
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [class.oe-btn--active]="activeTool() === 'stamp'"
+          title="Insert stamp"
+          (click)="activeTool.set('stamp')"
+        >
+          <oe-icon name="stamp" [size]="15" />
+          Stamp
+        </button>
+      </div>
+
+      <div class="oe-toolbar-group">
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [class.oe-btn--active]="activeTool() === 'cover-replace'"
+          data-testid="tool-cover-replace"
+          title="Visual cover-and-replace text (not secure redaction)"
+          (click)="activeTool.set('cover-replace')"
+        >
+          <oe-icon name="replace" [size]="15" />
+          Cover & Replace
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [class.oe-btn--active]="activeTool() === 'redact'"
+          data-testid="tool-redact"
+          title="Mark region for true irreversible redaction"
+          (click)="activeTool.set('redact')"
+        >
+          <oe-icon name="redact" [size]="15" />
+          Redact
+        </button>
+      </div>
+
+      <div class="oe-toolbar-group">
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm oe-btn--icon"
+          aria-label="Zoom out"
+          (click)="adjustZoom(-0.15)"
+        >
+          <oe-icon name="zoom-out" [size]="15" />
+        </button>
+        <select
+          class="oe-select"
+          style="min-height: 28px; padding: 2px 6px"
+          aria-label="Zoom level"
+          [value]="zoom()"
+          (change)="zoom.set(+$any($event.target).value)"
+        >
+          <option [value]="0.5">50%</option>
+          <option [value]="0.75">75%</option>
+          <option [value]="1">100%</option>
+          <option [value]="1.25">125%</option>
+          <option [value]="1.5">150%</option>
+          <option [value]="2">200%</option>
+        </select>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm oe-btn--icon"
+          aria-label="Zoom in"
+          (click)="adjustZoom(0.15)"
+        >
+          <oe-icon name="zoom-in" [size]="15" />
+        </button>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="fitWidth()">Fit Width</button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          (click)="viewMode.set(viewMode() === 'continuous' ? 'single' : 'continuous')"
+        >
+          {{ viewMode() === 'continuous' ? 'Single Page' : 'Continuous' }}
+        </button>
+      </div>
+    </div>
+  }
+
+  <!-- Security Warning Banners for Cover-and-Replace or Redaction -->
+  @if (hasDocument() && activeTool() === 'cover-replace') {
+    <div class="warning-banner" role="note" data-testid="cover-replace-warning">
+      <span>
+        <strong>Visual Edit Only (Not Redaction):</strong> Cover-and-Replace places a colored box
+        and new text visually on top of the page. Original text can still be extracted from the PDF
+        stream. Use <strong>Redact</strong> for confidential removal.
+      </span>
+      <button type="button" class="oe-btn oe-btn--sm" (click)="activeTool.set('redact')">
+        Switch to True Redaction
+      </button>
+    </div>
+  }
+
+  @if (hasDocument() && activeTool() === 'redact') {
+    <div class="danger-banner" role="note">
+      <span>
+        <strong>True Secure Redaction Mode:</strong> Drag over sensitive regions (or select text).
+        When ready, click <strong>Secure Redact Export</strong> to rasterize pages and strip all
+        underlying text, metadata, forms, and attachments permanently.
+      </span>
+      @if (redactionCount() > 0) {
+        <button
+          type="button"
+          class="oe-btn oe-btn--danger oe-btn--sm"
+          (click)="openSecureRedactExport()"
+        >
+          Apply & Export ({{ redactionCount() }})
+        </button>
+      }
+    </div>
+  }
+
+  <!-- Document Capability Warnings (XFA / Encryption) -->
+  @for (warn of capabilities()?.warnings ?? []; track warn) {
+    <div class="warning-banner" role="status">
+      <span>{{ warn }}</span>
+    </div>
+  }
+
+  <!-- Search Strip -->
+  @if (hasDocument() && searchOpen()) {
+    <div class="search-strip" role="search" aria-label="Search PDF text">
+      <input
+        type="search"
+        class="oe-input"
+        style="width: 240px"
+        placeholder="Find text in PDF..."
+        aria-label="Search PDF text query"
+        data-testid="pdf-search-input"
+        [value]="searchQuery()"
+        (input)="searchQuery.set($any($event.target).value)"
+        (keydown.enter)="runSearch()"
+      />
+      <label style="display: inline-flex; align-items: center; gap: 4px">
+        <input
+          type="checkbox"
+          [checked]="searchCaseSensitive()"
+          (change)="searchCaseSensitive.set($any($event.target).checked)"
+        />
+        Case-sensitive
+      </label>
+      <label style="display: inline-flex; align-items: center; gap: 4px">
+        <input
+          type="checkbox"
+          [checked]="searchWholeWord()"
+          (change)="searchWholeWord.set($any($event.target).checked)"
+        />
+        Whole word
+      </label>
+      <button
+        type="button"
+        class="oe-btn oe-btn--primary oe-btn--sm"
+        data-testid="pdf-search-run-btn"
+        (click)="runSearch()"
+      >
+        Search
+      </button>
+
+      @if (searchMatches().length > 0) {
+        <span data-testid="pdf-search-count">
+          {{ activeMatchIndex() + 1 }} / {{ searchMatches().length }} matches
+        </span>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="stepMatch(-1)">Prev</button>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="stepMatch(1)">Next</button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--danger oe-btn--sm"
+          data-testid="pdf-redact-all-matches-btn"
+          (click)="markSearchMatchesForRedaction()"
+        >
+          Mark all for Redaction
+        </button>
+      } @else if (searchExecuted()) {
+        <span data-testid="pdf-search-count">0 matches</span>
+      }
+
+      <button
+        type="button"
+        class="oe-btn oe-btn--ghost oe-btn--icon oe-btn--sm"
+        aria-label="Close search bar"
+        (click)="searchOpen.set(false)"
+      >
+        <oe-icon name="close" [size]="14" />
+      </button>
+    </div>
+  }
+
+  <!-- Main 3-Column Editor Workspace -->
+  <div class="oe-editor-body">
+    @if (!hasDocument()) {
+      <div class="empty-workspace" style="width: 100%">
+        <div class="empty-card">
+          <oe-icon name="pdf" [size]="42" />
+          <h1 style="margin: 0; font-size: 22px">OpenEdit PDF Editor</h1>
+          <p style="margin: 0; color: var(--oe-text-secondary); font-size: 14px">
+            Open a local PDF file to annotate, fill AcroForms, reorganize pages, merge, split, or
+            apply true secure redaction completely offline.
+          </p>
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: center">
+            <button type="button" class="oe-btn oe-btn--primary" (click)="openFileInput.click()">
+              <oe-icon name="upload" [size]="16" />
+              Open Local PDF
+            </button>
+            <button type="button" class="oe-btn" (click)="createBlankPdf()">
+              <oe-icon name="file-plus" [size]="16" />
+              Create Blank PDF
+            </button>
+            <button
+              type="button"
+              class="oe-btn"
+              data-testid="pdf-open-sample-btn"
+              (click)="loadSamplePdf()"
+            >
+              Load Sample PDF
+            </button>
+          </div>
+        </div>
+      </div>
+    } @else {
+      <!-- Left Page Management Sidebar -->
+      @if (sidebarOpen()) {
+        <aside class="oe-editor-sidebar" aria-label="PDF Pages">
+          <div class="sidebar-header">
+            <div style="display: flex; justify-content: space-between; align-items: center">
+              <strong style="font-size: 13px">Pages ({{ pages().length }})</strong>
+              <span style="font-size: 11.5px; color: var(--oe-text-muted)">
+                {{ selectedPageIds().size }} selected
+              </span>
+            </div>
+            <div class="sidebar-actions">
+              <button
+                type="button"
+                class="oe-btn oe-btn--sm"
+                title="Rotate selected/current page clockwise"
+                data-testid="pdf-rotate-cw-btn"
+                (click)="rotateSelectedPages(90)"
+              >
+                <oe-icon name="rotate-cw" [size]="14" />
+              </button>
+              <button
+                type="button"
+                class="oe-btn oe-btn--sm"
+                title="Rotate counterclockwise"
+                (click)="rotateSelectedPages(-90)"
+              >
+                <oe-icon name="rotate-ccw" [size]="14" />
+              </button>
+              <button
+                type="button"
+                class="oe-btn oe-btn--sm"
+                title="Insert blank page after current"
+                (click)="insertBlankPage()"
+              >
+                <oe-icon name="plus" [size]="14" />
+                Blank
+              </button>
+              <button
+                type="button"
+                class="oe-btn oe-btn--sm"
+                title="Duplicate current page"
+                (click)="duplicateCurrentPage()"
+              >
+                <oe-icon name="duplicate" [size]="14" />
+              </button>
+              <button
+                type="button"
+                class="oe-btn oe-btn--sm"
+                title="Delete selected/current page"
+                [disabled]="pages().length <= 1"
+                (click)="deleteSelectedPages()"
+              >
+                <oe-icon name="trash" [size]="14" />
+              </button>
+              <button
+                type="button"
+                class="oe-btn oe-btn--sm"
+                title="Merge pages from another local PDF"
+                (click)="mergeFileInput.click()"
+              >
+                <oe-icon name="merge" [size]="14" />
+                Merge
+              </button>
+              <input
+                #mergeFileInput
+                type="file"
+                class="sr-only"
+                tabindex="-1"
+                aria-label="Merge another local PDF"
+                accept=".pdf,application/pdf"
+                (change)="onMergePdfFile($event)"
+              />
+              <button
+                type="button"
+                class="oe-btn oe-btn--sm"
+                title="Split or extract pages"
+                (click)="openSplitDialog()"
+              >
+                <oe-icon name="split" [size]="14" />
+                Split
+              </button>
+            </div>
+          </div>
+
+          <div
+            class="thumb-list"
+            cdkDropList
+            (cdkDropListDropped)="onPageDrop($event)"
+            data-testid="pdf-page-list"
+          >
+            @for (p of pages(); track p.id; let i = $index) {
+              <div
+                class="thumb-card"
+                cdkDrag
+                tabindex="0"
+                [class.active]="i === activePageIndex()"
+                [attr.data-testid]="'pdf-thumb-' + i"
+                (click)="goToPage(i)"
+                (keydown.enter)="goToPage(i)"
+              >
+                <div class="thumb-info">
+                  <input
+                    type="checkbox"
+                    [attr.aria-label]="'Select page ' + (i + 1)"
+                    [checked]="selectedPageIds().has(p.id)"
+                    (click)="$event.stopPropagation()"
+                    (change)="togglePageSelection(p.id, $any($event.target).checked)"
+                  />
+                  <div>
+                    <div style="font-weight: 600">Page {{ i + 1 }}</div>
+                    <div style="font-size: 11px; color: var(--oe-text-muted)">
+                      {{ Math.round(p.widthPt) }}×{{ Math.round(p.heightPt) }}pt ·
+                      {{ (p.originalRotation + p.addedRotation + 360) % 360 }}°
+                    </div>
+                  </div>
+                </div>
+                <div class="thumb-controls">
+                  <button
+                    type="button"
+                    class="oe-btn oe-btn--ghost oe-btn--icon oe-btn--sm"
+                    [attr.aria-label]="'Move page ' + (i + 1) + ' up'"
+                    [attr.data-testid]="'pdf-move-up-' + i"
+                    [disabled]="i === 0"
+                    (click)="$event.stopPropagation(); movePage(i, i - 1)"
+                  >
+                    <oe-icon name="chevron-up" [size]="14" />
+                  </button>
+                  <button
+                    type="button"
+                    class="oe-btn oe-btn--ghost oe-btn--icon oe-btn--sm"
+                    [attr.aria-label]="'Move page ' + (i + 1) + ' down'"
+                    [attr.data-testid]="'pdf-move-down-' + i"
+                    [disabled]="i === pages().length - 1"
+                    (click)="$event.stopPropagation(); movePage(i, i + 1)"
+                  >
+                    <oe-icon name="chevron-down" [size]="14" />
+                  </button>
+                </div>
+              </div>
+            }
+          </div>
+        </aside>
+      }
+
+      <!-- Virtualized Main PDF Viewport -->
+      <div #workspaceScroll class="oe-editor-workspace" data-testid="pdf-workspace">
+        @for (p of visiblePages(); track p.page.id) {
+          <oe-pdf-page-view
+            [page]="p.page"
+            [pageIndex]="p.index"
+            [zoom]="zoom()"
+            [activeTool]="activeTool()"
+            [annotations]="annotationsForPage(p.page.id)"
+            [selectedAnnotationId]="selectedAnnotationId()"
+            [formFields]="formFieldsForPage(p.page.id)"
+            [formValues]="formValues()"
+            [searchMatches]="matchesForPage(p.page.id)"
+            [activeMatchId]="activeMatch()?.id ?? null"
+            (becameVisible)="onPageVisible($event)"
+            (selectAnnotation)="selectedAnnotationId.set($event)"
+            (createRectAnnotation)="onCreateRectAnnotation($event)"
+            (createFreehand)="onCreateFreehand($event)"
+            (updateAnnotationRect)="onUpdateAnnotationRect($event)"
+            (formFieldChange)="onFormFieldChange($event)"
+          />
+        }
+      </div>
+
+      <!-- Contextual Right Properties Panel -->
+      <aside class="oe-editor-properties" aria-label="Properties inspector">
+        @if (selectedAnnotation(); as sel) {
+          <div class="prop-section">
+            <h3>Selected: {{ sel.kind }}</h3>
+
+            @if (sel.kind === 'text') {
+              <label class="prop-field">
+                Text
+                <textarea
+                  class="oe-textarea"
+                  rows="3"
+                  data-testid="pdf-prop-text"
+                  [value]="sel.text"
+                  (input)="patchSelected({ text: $any($event.target).value })"
+                ></textarea>
+              </label>
+              <div class="prop-row">
+                <label class="prop-field" style="flex: 1">
+                  Font
+                  <select
+                    class="oe-select"
+                    [value]="sel.fontFamily"
+                    (change)="patchSelected({ fontFamily: $any($event.target).value })"
+                  >
+                    <option value="Helvetica">Helvetica</option>
+                    <option value="TimesRoman">Times Roman</option>
+                    <option value="Courier">Courier</option>
+                  </select>
+                </label>
+                <label class="prop-field" style="width: 72px">
+                  Size
+                  <input
+                    type="number"
+                    min="8"
+                    max="72"
+                    class="oe-input"
+                    [value]="sel.fontSize"
+                    (input)="patchSelected({ fontSize: +$any($event.target).value || 14 })"
+                  />
+                </label>
+              </div>
+              <div class="prop-row">
+                <label class="prop-field">
+                  Color
+                  <input
+                    type="color"
+                    [value]="sel.color"
+                    (input)="patchSelected({ color: $any($event.target).value })"
+                  />
+                </label>
+                <button
+                  type="button"
+                  class="oe-btn oe-btn--sm"
+                  [class.oe-btn--active]="sel.bold"
+                  (click)="patchSelected({ bold: !sel.bold })"
+                >
+                  B
+                </button>
+                <button
+                  type="button"
+                  class="oe-btn oe-btn--sm"
+                  [class.oe-btn--active]="sel.italic"
+                  (click)="patchSelected({ italic: !sel.italic })"
+                >
+                  I
+                </button>
+              </div>
+            }
+
+            @if (sel.kind === 'cover-replace') {
+              <label class="prop-field">
+                Replacement Text
+                <textarea
+                  class="oe-textarea"
+                  rows="3"
+                  data-testid="pdf-prop-cover-text"
+                  [value]="sel.replacementText"
+                  (input)="patchSelected({ replacementText: $any($event.target).value })"
+                ></textarea>
+              </label>
+              <div class="prop-row">
+                <label class="prop-field">
+                  Cover Fill
+                  <input
+                    type="color"
+                    [value]="sel.backgroundColor"
+                    (input)="patchSelected({ backgroundColor: $any($event.target).value })"
+                  />
+                </label>
+                <label class="prop-field">
+                  Text Color
+                  <input
+                    type="color"
+                    [value]="sel.textColor"
+                    (input)="patchSelected({ textColor: $any($event.target).value })"
+                  />
+                </label>
+                <label class="prop-field" style="width: 68px">
+                  Size
+                  <input
+                    type="number"
+                    min="8"
+                    max="48"
+                    class="oe-input"
+                    [value]="sel.fontSize"
+                    (input)="patchSelected({ fontSize: +$any($event.target).value || 12 })"
+                  />
+                </label>
+              </div>
+            }
+
+            @if (sel.kind === 'note') {
+              <label class="prop-field">
+                Note Content
+                <textarea
+                  class="oe-textarea"
+                  rows="4"
+                  [value]="sel.content"
+                  (input)="patchSelected({ content: $any($event.target).value })"
+                ></textarea>
+              </label>
+            }
+
+            @if (sel.kind === 'stamp') {
+              <label class="prop-field">
+                Stamp Label
+                <select
+                  class="oe-select"
+                  [value]="sel.label"
+                  (change)="patchSelected({ label: $any($event.target).value })"
+                >
+                  <option value="APPROVED">APPROVED</option>
+                  <option value="DRAFT">DRAFT</option>
+                  <option value="CONFIDENTIAL">CONFIDENTIAL</option>
+                  <option value="REVIEWED">REVIEWED</option>
+                  <option value="FINAL">FINAL</option>
+                </select>
+              </label>
+              <label class="prop-field">
+                Custom Stamp Text
+                <input
+                  type="text"
+                  class="oe-input"
+                  [value]="sel.label"
+                  (input)="patchSelected({ label: $any($event.target).value })"
+                />
+              </label>
+              <label class="prop-field">
+                Stamp Color
+                <input
+                  type="color"
+                  [value]="sel.color"
+                  (input)="patchSelected({ color: $any($event.target).value })"
+                />
+              </label>
+            }
+
+            @if (
+              sel.kind === 'rect' ||
+              sel.kind === 'ellipse' ||
+              sel.kind === 'line' ||
+              sel.kind === 'arrow'
+            ) {
+              <div class="prop-row">
+                <label class="prop-field">
+                  Stroke
+                  <input
+                    type="color"
+                    [value]="sel.strokeColor"
+                    (input)="patchSelected({ strokeColor: $any($event.target).value })"
+                  />
+                </label>
+                <label class="prop-field" style="width: 68px">
+                  Width
+                  <input
+                    type="number"
+                    min="1"
+                    max="16"
+                    class="oe-input"
+                    [value]="sel.strokeWidth"
+                    (input)="patchSelected({ strokeWidth: +$any($event.target).value || 2 })"
+                  />
+                </label>
+              </div>
+            }
+
+            <label class="prop-field">
+              Opacity ({{ Math.round(sel.opacity * 100) }}%)
+              <input
+                type="range"
+                min="0.1"
+                max="1"
+                step="0.05"
+                [value]="sel.opacity"
+                (input)="patchSelected({ opacity: +$any($event.target).value })"
+              />
+            </label>
+
+            <div class="prop-row">
+              <button type="button" class="oe-btn oe-btn--sm" (click)="duplicateSelected()">
+                <oe-icon name="duplicate" [size]="14" />
+                Duplicate
+              </button>
+              <button
+                type="button"
+                class="oe-btn oe-btn--danger oe-btn--sm"
+                (click)="deleteSelected()"
+              >
+                <oe-icon name="trash" [size]="14" />
+                Delete
+              </button>
+            </div>
+          </div>
+        }
+
+        <!-- Tool Defaults -->
+        <div class="prop-section">
+          <h3>Tool Options</h3>
+          <div class="prop-row">
+            <label class="prop-field">
+              Color
+              <input
+                type="color"
+                [value]="activeColor()"
+                (input)="activeColor.set($any($event.target).value)"
+              />
+            </label>
+            <label class="prop-field" style="width: 72px">
+              Stroke
+              <input
+                type="number"
+                min="1"
+                max="14"
+                class="oe-input"
+                [value]="activeStrokeWidth()"
+                (input)="activeStrokeWidth.set(+$any($event.target).value || 2)"
+              />
+            </label>
+          </div>
+          @if (activeTool() === 'stamp') {
+            <label class="prop-field">
+              Preset Stamp
+              <select
+                class="oe-select"
+                [value]="activeStampLabel()"
+                (change)="activeStampLabel.set($any($event.target).value)"
+              >
+                <option value="APPROVED">APPROVED</option>
+                <option value="DRAFT">DRAFT</option>
+                <option value="CONFIDENTIAL">CONFIDENTIAL</option>
+                <option value="REVIEWED">REVIEWED</option>
+                <option value="FINAL">FINAL</option>
+              </select>
+            </label>
+          }
+        </div>
+
+        <!-- Export & Form Controls -->
+        <div class="prop-section">
+          <h3>Export & Forms</h3>
+          <label
+            style="display: flex; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer"
+          >
+            <input
+              type="checkbox"
+              [checked]="flattenFormsOnExport()"
+              (change)="flattenFormsOnExport.set($any($event.target).checked)"
+            />
+            Flatten AcroForm fields on export
+          </label>
+          @if (formFields().length > 0) {
+            <p style="margin: 0; font-size: 12px; color: var(--oe-text-muted)">
+              Detected {{ formFields().length }} AcroForm field(s).
+            </p>
+            <button type="button" class="oe-btn oe-btn--sm" (click)="resetFormFields()">
+              Reset Form Fields
+            </button>
+          }
+        </div>
+
+        <!-- Metadata -->
+        @if (metadata(); as meta) {
+          <div class="prop-section">
+            <h3>Document Info</h3>
+            <div
+              style="
+                font-size: 12px;
+                color: var(--oe-text-secondary);
+                display: flex;
+                flex-direction: column;
+                gap: 3px;
+              "
+            >
+              <div><strong>Pages:</strong> {{ pages().length }}</div>
+              <div><strong>Annotations:</strong> {{ annotations().length }}</div>
+              <div><strong>Size:</strong> {{ i18n.formatFileSize(meta.fileSize) }}</div>
+              @if (meta.author) {
+                <div><strong>Author:</strong> {{ meta.author }}</div>
+              }
+            </div>
+          </div>
+        }
+      </aside>
+    }
+
+    @if (isBusy()) {
+      <div class="progress-overlay" role="status" aria-live="polite">
+        <div class="progress-card">
+          <p style="margin: 0 0 8px; font-weight: 600">{{ busyMessage() }}</p>
+          @if (busyProgress() > 0) {
+            <progress [value]="busyProgress()" max="100" style="width: 100%"></progress>
+          }
+        </div>
+      </div>
+    }
+  </div>
+
+  <!-- Status Bar -->
+  @if (hasDocument()) {
+    <div class="oe-editor-statusbar">
+      <div style="display: flex; align-items: center; gap: 10px">
+        <span data-testid="pdf-page-indicator">
+          Page {{ activePageIndex() + 1 }} of {{ pages().length }}
+        </span>
+        <label style="display: inline-flex; align-items: center; gap: 4px">
+          Go to:
+          <input
+            type="number"
+            min="1"
+            [max]="pages().length"
+            style="width: 52px; padding: 1px 4px; font-size: 12px"
+            class="oe-input"
+            aria-label="Go to page number"
+            [value]="activePageIndex() + 1"
+            (change)="goToPage((+$any($event.target).value || 1) - 1)"
+          />
+        </label>
+      </div>
+      <div>
+        Tool: <strong>{{ activeTool() }}</strong> · Zoom: {{ Math.round(zoom() * 100) }}%
+      </div>
+    </div>
+  }
+</div>
