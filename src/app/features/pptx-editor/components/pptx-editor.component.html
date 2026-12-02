@@ -1,0 +1,760 @@
+<div class="oe-editor-shell" (dragover)="$event.preventDefault()" (drop)="onDropFile($event)">
+  <!-- Top Bar -->
+  <div class="pptx-topbar">
+    <div class="topbar-group">
+      <button type="button" class="oe-btn oe-btn--sm" (click)="openPptxInput.click()">
+        <oe-icon name="folder" [size]="15" />
+        Open PPTX
+      </button>
+      <input
+        #openPptxInput
+        type="file"
+        class="sr-only"
+        tabindex="-1"
+        aria-label="Open a local PowerPoint PPTX file"
+        data-testid="pptx-file-input"
+        accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        (change)="onFileInput($event)"
+      />
+      <button type="button" class="oe-btn oe-btn--sm" (click)="createBlankDeck()">
+        <oe-icon name="file-plus" [size]="15" />
+        New
+      </button>
+
+      @if (hasDeck()) {
+        <input
+          type="text"
+          class="oe-input doc-name-input"
+          aria-label="Presentation filename"
+          data-testid="pptx-filename-input"
+          [value]="fileName()"
+          (input)="fileName.set($any($event.target).value); scheduleAutosave()"
+        />
+
+        <span
+          class="oe-badge"
+          [class.oe-badge--success]="
+            autosave.status() === 'saved-browser' || autosave.status() === 'downloaded'
+          "
+          [class.oe-badge--warning]="autosave.status() === 'unsaved'"
+          [class.oe-badge--neutral]="
+            autosave.status() === 'idle' ||
+            autosave.status() === 'saving' ||
+            autosave.status() === 'session-only'
+          "
+          data-testid="pptx-save-status"
+        >
+          {{ i18n.t('save.' + autosave.status()) }}
+        </span>
+      }
+    </div>
+
+    @if (hasDeck()) {
+      <div class="topbar-group">
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          data-testid="pptx-undo-btn"
+          [disabled]="!history().canUndo()"
+          (click)="undo()"
+        >
+          <oe-icon name="undo" [size]="15" />
+          Undo
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          data-testid="pptx-redo-btn"
+          [disabled]="!history().canRedo()"
+          (click)="redo()"
+        >
+          <oe-icon name="redo" [size]="15" />
+          Redo
+        </button>
+
+        @if (fidelityReport(); as rep) {
+          <button
+            type="button"
+            class="oe-btn oe-btn--sm"
+            data-testid="pptx-fidelity-btn"
+            (click)="openFidelityReport()"
+          >
+            <oe-icon name="report" [size]="15" />
+            Fidelity ({{ rep.summary.unsupported + rep.summary.approximated }})
+          </button>
+        }
+
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          data-testid="pptx-present-btn"
+          (click)="startPresentation(false)"
+        >
+          <oe-icon name="present" [size]="15" />
+          Present
+        </button>
+
+        <button type="button" class="oe-btn oe-btn--sm" (click)="saveToBrowserNow()">
+          <oe-icon name="save" [size]="15" />
+          Save Local
+        </button>
+
+        <button
+          type="button"
+          class="oe-btn oe-btn--primary oe-btn--sm"
+          data-testid="pptx-export-pptx-btn"
+          (click)="exportPptx()"
+        >
+          <oe-icon name="download" [size]="15" />
+          Export PPTX
+        </button>
+
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          data-testid="pptx-export-pdf-btn"
+          (click)="exportPdf()"
+        >
+          PDF
+        </button>
+      </div>
+    }
+  </div>
+
+  <!-- Insert & Transform Toolbar -->
+  @if (hasDeck()) {
+    <div class="oe-editor-toolbar" role="toolbar" aria-label="Slide editing tools">
+      <div class="oe-toolbar-group">
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          data-testid="pptx-add-text-btn"
+          (click)="insertObject('text')"
+        >
+          <oe-icon name="text" [size]="15" />
+          Text Box
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          data-testid="pptx-add-rect-btn"
+          (click)="insertObject('rect')"
+        >
+          <oe-icon name="rect" [size]="15" />
+          Rect
+        </button>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="insertObject('roundRect')">
+          Rounded
+        </button>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="insertObject('ellipse')">
+          <oe-icon name="ellipse" [size]="15" />
+        </button>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="insertObject('triangle')">
+          <oe-icon name="triangle" [size]="15" />
+        </button>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="insertObject('line')">
+          <oe-icon name="line" [size]="15" />
+        </button>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="insertObject('arrow')">
+          <oe-icon name="arrow" [size]="15" />
+        </button>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="insertImgInput.click()">
+          <oe-icon name="image" [size]="15" />
+          Image
+        </button>
+        <input
+          #insertImgInput
+          type="file"
+          class="sr-only"
+          tabindex="-1"
+          aria-label="Insert image onto current slide"
+          accept="image/png,image/jpeg,image/webp"
+          (change)="onInsertImage($event)"
+        />
+      </div>
+
+      <div class="oe-toolbar-group">
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [disabled]="selectedIds().size === 0"
+          (click)="changeZOrder('front')"
+        >
+          Front
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [disabled]="selectedIds().size === 0"
+          (click)="changeZOrder('back')"
+        >
+          Back
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [disabled]="selectedIds().size === 0"
+          (click)="alignSelected('left')"
+        >
+          Align L
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [disabled]="selectedIds().size === 0"
+          (click)="alignSelected('center')"
+        >
+          Align C
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [disabled]="selectedIds().size < 3"
+          (click)="distributeSelected('horizontal')"
+        >
+          Distribute H
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [disabled]="selectedIds().size === 0"
+          (click)="duplicateSelected()"
+        >
+          <oe-icon name="duplicate" [size]="14" />
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [disabled]="selectedIds().size === 0"
+          aria-label="Delete selected objects"
+          (click)="deleteSelected()"
+        >
+          <oe-icon name="trash" [size]="14" />
+        </button>
+      </div>
+
+      <div class="oe-toolbar-group">
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [class.oe-btn--active]="showGrid()"
+          (click)="showGrid.set(!showGrid())"
+        >
+          <oe-icon name="grid" [size]="14" />
+          Grid
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [class.oe-btn--active]="snapToGrid()"
+          (click)="snapToGrid.set(!snapToGrid())"
+        >
+          Snap
+        </button>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="adjustZoom(-0.1)">-</button>
+        <span style="font-size: 12px">{{ Math.round(zoom() * 100) }}%</span>
+        <button type="button" class="oe-btn oe-btn--sm" (click)="adjustZoom(0.1)">+</button>
+      </div>
+    </div>
+  }
+
+  <!-- Workspace Body -->
+  <div class="oe-editor-body">
+    @if (!hasDeck()) {
+      <div class="empty-workspace">
+        <div class="empty-card">
+          <oe-icon name="pptx" [size]="42" />
+          <h1 style="margin: 0; font-size: 22px">OpenEdit PowerPoint (PPTX) Editor</h1>
+          <p style="margin: 0; color: var(--oe-text-secondary); font-size: 14px">
+            Import existing .pptx decks or create a new presentation. Edit text inline, transform
+            shapes and images, manage speaker notes, present fullscreen, and export editable PPTX or
+            PDF offline.
+          </p>
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: center">
+            <button type="button" class="oe-btn oe-btn--primary" (click)="openPptxInput.click()">
+              <oe-icon name="upload" [size]="16" />
+              Open Local PPTX
+            </button>
+            <button type="button" class="oe-btn" (click)="createBlankDeck()">
+              <oe-icon name="file-plus" [size]="16" />
+              Blank Presentation
+            </button>
+            <button
+              type="button"
+              class="oe-btn"
+              data-testid="pptx-open-sample-btn"
+              (click)="loadSamplePptx()"
+            >
+              Load Sample PPTX
+            </button>
+          </div>
+        </div>
+      </div>
+    } @else {
+      <!-- Left Slide Navigator Sidebar -->
+      <aside class="oe-editor-sidebar" aria-label="Slides navigator">
+        <div class="sidebar-head">
+          <div style="display: flex; justify-content: space-between; align-items: center">
+            <strong style="font-size: 13px">Slides ({{ presentation().slides.length }})</strong>
+          </div>
+          <div style="display: flex; gap: 4px; flex-wrap: wrap">
+            <select
+              class="oe-select"
+              style="flex: 1; min-height: 28px; padding: 2px 6px; font-size: 12px"
+              aria-label="New slide layout preset"
+              [value]="selectedLayoutPreset()"
+              (change)="selectedLayoutPreset.set($any($event.target).value)"
+            >
+              <option value="title-content">Title & Content</option>
+              <option value="title">Title Slide</option>
+              <option value="two-column">Two Columns</option>
+              <option value="section-heading">Section Heading</option>
+              <option value="image-caption">Image & Caption</option>
+              <option value="blank">Blank</option>
+            </select>
+            <button
+              type="button"
+              class="oe-btn oe-btn--primary oe-btn--sm"
+              data-testid="pptx-add-slide-btn"
+              (click)="addSlide()"
+            >
+              <oe-icon name="plus" [size]="14" />
+              Add
+            </button>
+          </div>
+          <div style="display: flex; gap: 4px">
+            <button
+              type="button"
+              class="oe-btn oe-btn--sm"
+              data-testid="pptx-dup-slide-btn"
+              (click)="duplicateCurrentSlide()"
+            >
+              <oe-icon name="duplicate" [size]="14" />
+              Duplicate
+            </button>
+            <button
+              type="button"
+              class="oe-btn oe-btn--sm"
+              [disabled]="presentation().slides.length <= 1"
+              (click)="deleteCurrentSlide()"
+            >
+              <oe-icon name="trash" [size]="14" />
+              Delete
+            </button>
+          </div>
+        </div>
+
+        <div class="slide-list" cdkDropList (cdkDropListDropped)="onSlideDrop($event)">
+          @for (s of presentation().slides; track s.id; let i = $index) {
+            <div
+              class="slide-thumb"
+              cdkDrag
+              tabindex="0"
+              [class.active]="i === activeSlideIndex()"
+              [attr.data-testid]="'pptx-slide-thumb-' + i"
+              (click)="selectSlide(i)"
+              (keydown.enter)="selectSlide(i)"
+            >
+              <div class="slide-thumb-preview" [style.background]="s.backgroundColor">
+                <strong>Slide {{ i + 1 }}</strong>
+                <span>{{ slidePreviewTitle(s) }}</span>
+              </div>
+              <div class="slide-thumb-row">
+                <span>{{ s.objects.length }} obj</span>
+                <div>
+                  <button
+                    type="button"
+                    class="oe-btn oe-btn--ghost oe-btn--icon oe-btn--sm"
+                    [attr.aria-label]="'Move slide ' + (i + 1) + ' up'"
+                    [attr.data-testid]="'pptx-slide-up-' + i"
+                    [disabled]="i === 0"
+                    (click)="$event.stopPropagation(); moveSlide(i, i - 1)"
+                  >
+                    <oe-icon name="chevron-up" [size]="13" />
+                  </button>
+                  <button
+                    type="button"
+                    class="oe-btn oe-btn--ghost oe-btn--icon oe-btn--sm"
+                    [attr.aria-label]="'Move slide ' + (i + 1) + ' down'"
+                    [attr.data-testid]="'pptx-slide-down-' + i"
+                    [disabled]="i === presentation().slides.length - 1"
+                    (click)="$event.stopPropagation(); moveSlide(i, i + 1)"
+                  >
+                    <oe-icon name="chevron-down" [size]="13" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+      </aside>
+
+      <!-- Center Stage + Speaker Notes -->
+      <div class="center-column">
+        <div class="canvas-scroll">
+          @if (activeSlide(); as slide) {
+            <oe-pptx-canvas
+              #slideCanvas
+              [slide]="slide"
+              [slideWidthIn]="presentation().slideWidthIn"
+              [slideHeightIn]="presentation().slideHeightIn"
+              [zoom]="zoom()"
+              [showGrid]="showGrid()"
+              [snapToGrid]="snapToGrid()"
+              [selectedIds]="selectedIds()"
+              (selectionChange)="selectedIds.set($event)"
+              (objectTransform)="onObjectTransform($event)"
+              (objectTextCommit)="onObjectTextCommit($event)"
+            />
+          }
+        </div>
+
+        <!-- Speaker Notes Panel -->
+        @if (activeSlide(); as slide) {
+          <div class="notes-panel">
+            <label
+              for="pptx-speaker-notes"
+              style="font-size: 12px; font-weight: 600; color: var(--oe-text-muted)"
+            >
+              Speaker Notes (Slide {{ activeSlideIndex() + 1 }})
+            </label>
+            <textarea
+              id="pptx-speaker-notes"
+              class="oe-textarea"
+              rows="2"
+              placeholder="Add presenter notes for this slide (exported to PPTX speaker notes)..."
+              aria-label="Speaker notes for current slide"
+              data-testid="pptx-notes-textarea"
+              [value]="slide.notes"
+              (input)="updateSlideNotes($any($event.target).value)"
+            ></textarea>
+          </div>
+        }
+      </div>
+
+      <!-- Right Properties & Accessible Object List -->
+      <aside class="oe-editor-properties" aria-label="Slide and object properties">
+        @if (primarySelectedObject(); as obj) {
+          <div class="prop-section">
+            <h3>Object: {{ obj.name }}</h3>
+
+            @if (obj.kind === 'text' || obj.text !== undefined) {
+              <button
+                type="button"
+                class="oe-btn oe-btn--sm"
+                data-testid="pptx-edit-text-inline-btn"
+                (click)="editSelectedInline()"
+              >
+                Edit Text Inline
+              </button>
+              <label class="prop-field">
+                Text Content
+                <textarea
+                  class="oe-textarea"
+                  rows="3"
+                  data-testid="pptx-prop-text"
+                  [value]="obj.text || ''"
+                  (input)="patchSelectedObject({ text: $any($event.target).value })"
+                ></textarea>
+              </label>
+              <div class="prop-grid-2">
+                <label class="prop-field">
+                  Font Size (pt)
+                  <input
+                    type="number"
+                    min="8"
+                    max="96"
+                    class="oe-input"
+                    [value]="obj.fontSizePt || 18"
+                    (input)="patchSelectedObject({ fontSizePt: +$any($event.target).value || 18 })"
+                  />
+                </label>
+                <label class="prop-field">
+                  Text Color
+                  <input
+                    type="color"
+                    [value]="obj.color || '#0f172a'"
+                    (input)="patchSelectedObject({ color: $any($event.target).value })"
+                  />
+                </label>
+              </div>
+              <div class="prop-row">
+                <button
+                  type="button"
+                  class="oe-btn oe-btn--sm"
+                  [class.oe-btn--active]="obj.bold"
+                  (click)="patchSelectedObject({ bold: !obj.bold })"
+                >
+                  B
+                </button>
+                <button
+                  type="button"
+                  class="oe-btn oe-btn--sm"
+                  [class.oe-btn--active]="obj.italic"
+                  (click)="patchSelectedObject({ italic: !obj.italic })"
+                >
+                  I
+                </button>
+                <button
+                  type="button"
+                  class="oe-btn oe-btn--sm"
+                  [class.oe-btn--active]="obj.underline"
+                  (click)="patchSelectedObject({ underline: !obj.underline })"
+                >
+                  U
+                </button>
+                <select
+                  class="oe-select"
+                  style="min-height: 28px; padding: 2px 4px; font-size: 12px"
+                  aria-label="List style"
+                  [value]="obj.listType || 'none'"
+                  (change)="patchSelectedObject({ listType: $any($event.target).value })"
+                >
+                  <option value="none">Plain</option>
+                  <option value="bullet">Bullets</option>
+                  <option value="number">Numbers</option>
+                </select>
+              </div>
+            }
+
+            <div class="prop-grid-2">
+              <label class="prop-field">
+                X (in)
+                <input
+                  type="number"
+                  step="0.1"
+                  class="oe-input"
+                  data-testid="pptx-prop-x"
+                  [value]="obj.xIn"
+                  (input)="patchSelectedObject({ xIn: +$any($event.target).value || 0 })"
+                />
+              </label>
+              <label class="prop-field">
+                Y (in)
+                <input
+                  type="number"
+                  step="0.1"
+                  class="oe-input"
+                  data-testid="pptx-prop-y"
+                  [value]="obj.yIn"
+                  (input)="patchSelectedObject({ yIn: +$any($event.target).value || 0 })"
+                />
+              </label>
+              <label class="prop-field">
+                Width (in)
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0.2"
+                  class="oe-input"
+                  data-testid="pptx-prop-w"
+                  [value]="obj.wIn"
+                  (input)="
+                    patchSelectedObject({ wIn: Math.max(0.2, +$any($event.target).value || 1) })
+                  "
+                />
+              </label>
+              <label class="prop-field">
+                Height (in)
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0.2"
+                  class="oe-input"
+                  data-testid="pptx-prop-h"
+                  [value]="obj.hIn"
+                  (input)="
+                    patchSelectedObject({ hIn: Math.max(0.2, +$any($event.target).value || 0.5) })
+                  "
+                />
+              </label>
+            </div>
+
+            <div class="prop-grid-2">
+              <label class="prop-field">
+                Rotation (°)
+                <input
+                  type="number"
+                  step="5"
+                  class="oe-input"
+                  data-testid="pptx-prop-rot"
+                  [value]="obj.rotation"
+                  (input)="patchSelectedObject({ rotation: +$any($event.target).value || 0 })"
+                />
+              </label>
+              <label class="prop-field">
+                Opacity
+                <input
+                  type="range"
+                  min="0.1"
+                  max="1"
+                  step="0.05"
+                  [value]="obj.opacity"
+                  (input)="patchSelectedObject({ opacity: +$any($event.target).value })"
+                />
+              </label>
+            </div>
+
+            @if (obj.kind !== 'text' && obj.kind !== 'image') {
+              <div class="prop-row">
+                <label class="prop-field">
+                  Fill
+                  <input
+                    type="color"
+                    [value]="
+                      obj.fillColor && obj.fillColor !== 'transparent' ? obj.fillColor : '#dbeafe'
+                    "
+                    (input)="patchSelectedObject({ fillColor: $any($event.target).value })"
+                  />
+                </label>
+                <label class="prop-field">
+                  Stroke
+                  <input
+                    type="color"
+                    [value]="
+                      obj.strokeColor && obj.strokeColor !== 'transparent'
+                        ? obj.strokeColor
+                        : '#1d4ed8'
+                    "
+                    (input)="patchSelectedObject({ strokeColor: $any($event.target).value })"
+                  />
+                </label>
+              </div>
+            }
+
+            <div class="prop-row">
+              <button
+                type="button"
+                class="oe-btn oe-btn--sm"
+                (click)="patchSelectedObject({ locked: !obj.locked })"
+              >
+                <oe-icon [name]="obj.locked ? 'unlock' : 'lock'" [size]="14" />
+                {{ obj.locked ? 'Unlock' : 'Lock' }}
+              </button>
+              <button
+                type="button"
+                class="oe-btn oe-btn--danger oe-btn--sm"
+                (click)="deleteSelected()"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        }
+
+        <!-- Slide Settings -->
+        @if (activeSlide(); as slide) {
+          <div class="prop-section">
+            <h3>Slide Settings</h3>
+            <label class="prop-field">
+              Slide Background
+              <input
+                type="color"
+                [value]="slide.backgroundColor"
+                (input)="updateSlideBackground($any($event.target).value)"
+              />
+            </label>
+            <label class="prop-field">
+              Aspect Ratio
+              <select
+                class="oe-select"
+                [value]="aspectRatioKey()"
+                (change)="setSlideSize($any($event.target).value)"
+              >
+                <option value="16:9">Widescreen 16:9 (10 × 5.625 in)</option>
+                <option value="4:3">Standard 4:3 (10 × 7.5 in)</option>
+              </select>
+            </label>
+          </div>
+
+          <!-- Accessible Object List -->
+          <div class="prop-section">
+            <h3>Slide Objects ({{ slide.objects.length }})</h3>
+            @for (o of slide.objects; track o.id; let idx = $index) {
+              <button
+                type="button"
+                class="obj-list-btn"
+                [class.selected]="selectedIds().has(o.id)"
+                [attr.data-testid]="'pptx-obj-item-' + idx"
+                (click)="selectObjectById(o.id)"
+              >
+                <span>{{ o.name }} ({{ o.kind }})</span>
+                @if (o.locked) {
+                  <oe-icon name="lock" [size]="12" />
+                }
+              </button>
+            } @empty {
+              <span style="font-size: 12px; color: var(--oe-text-muted)"
+                >No objects on this slide.</span
+              >
+            }
+          </div>
+        }
+      </aside>
+    }
+  </div>
+
+  <!-- Status Bar -->
+  @if (hasDeck()) {
+    <div class="oe-editor-statusbar">
+      <div data-testid="pptx-slide-indicator">
+        Slide {{ activeSlideIndex() + 1 }} of {{ presentation().slides.length }}
+      </div>
+      <div>
+        {{ presentation().slideWidthIn }}″ × {{ presentation().slideHeightIn }}″ · Zoom:
+        {{ Math.round(zoom() * 100) }}%
+      </div>
+    </div>
+  }
+
+  <!-- Fullscreen / Non-Fullscreen Presentation Mode Overlay -->
+  @if (isPresenting() && activeSlide(); as presSlide) {
+    <div
+      #presenterOverlay
+      class="presenter-overlay"
+      role="dialog"
+      tabindex="0"
+      aria-label="Presentation mode"
+      data-testid="pptx-presenter-overlay"
+      (click)="stepPresentation(1)"
+      (keydown.enter)="stepPresentation(1)"
+    >
+      <oe-pptx-canvas
+        [slide]="presSlide"
+        [slideWidthIn]="presentation().slideWidthIn"
+        [slideHeightIn]="presentation().slideHeightIn"
+        [zoom]="presenterZoom()"
+        [readOnly]="true"
+      />
+      <div class="presenter-bar">
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [disabled]="activeSlideIndex() === 0"
+          (click)="$event.stopPropagation(); stepPresentation(-1)"
+        >
+          Prev
+        </button>
+        <span data-testid="pptx-presenter-counter">
+          {{ activeSlideIndex() + 1 }} / {{ presentation().slides.length }}
+        </span>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          [disabled]="activeSlideIndex() === presentation().slides.length - 1"
+          (click)="$event.stopPropagation(); stepPresentation(1)"
+        >
+          Next
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--danger oe-btn--sm"
+          data-testid="pptx-exit-present-btn"
+          (click)="$event.stopPropagation(); exitPresentation()"
+        >
+          Exit (Esc)
+        </button>
+      </div>
+    </div>
+  }
+</div>
