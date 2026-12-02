@@ -207,6 +207,7 @@ body {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  flex-shrink: 0;
   gap: 6px;
   padding: 6px 12px;
   background: var(--oe-surface);

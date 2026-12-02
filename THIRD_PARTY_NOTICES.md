@@ -80,7 +80,7 @@ It bundles or relies on the following open-source runtime dependencies, all unde
 | `fflate` | 0.8.3 | MIT | Transitive |
 | `https` | 1.0.0 | ISC | Transitive |
 | `idb` | 8.0.4 | ISC | Yes |
-| `image-size` | 1.2.1 | MIT | Transitive |
+| `image-size` | 2.3.0 | MIT | Transitive |
 | `immediate` | 3.0.6 | MIT | Transitive |
 | `inherits` | 2.0.4 | ISC | Transitive |
 | `isarray` | 1.0.0 | MIT | Transitive |
@@ -112,7 +112,6 @@ It bundles or relies on the following open-source runtime dependencies, all unde
 | `prosemirror-tables` | 1.8.5 | MIT | Transitive |
 | `prosemirror-transform` | 1.12.7 | MIT | Transitive |
 | `prosemirror-view` | 1.44.0 | MIT | Transitive |
-| `queue` | 6.0.2 | MIT | Transitive |
 | `readable-stream` | 2.3.8 | MIT | Transitive |
 | `rope-sequence` | 1.3.4 | MIT | Transitive |
 | `rxjs` | 7.8.2 | Apache-2.0 | Yes |

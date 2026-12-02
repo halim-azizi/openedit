@@ -18,10 +18,14 @@
     "e2e": "playwright test",
     "e2e:preview": "node -e \"process.env.OE_E2E_PREVIEW='1'; require('child_process').execSync('npx playwright test', {stdio:'inherit'})\"",
     "license:check": "node scripts/check-licenses.mjs",
+    "lighthouse": "node scripts/run-lighthouse.mjs",
     "icons:generate": "node scripts/generate-icons.mjs",
     "samples:generate": "node scripts/generate-samples.mjs"
   },
   "private": true,
+  "overrides": {
+    "image-size": "^2.3.0"
+  },
   "packageManager": "npm@11.17.0",
   "dependencies": {
     "@angular/cdk": "^22.3.2",

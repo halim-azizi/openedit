@@ -146,16 +146,40 @@
         <button type="button" class="oe-btn oe-btn--sm" (click)="insertObject('roundRect')">
           Rounded
         </button>
-        <button type="button" class="oe-btn oe-btn--sm" (click)="insertObject('ellipse')">
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          aria-label="Insert ellipse"
+          title="Insert ellipse"
+          (click)="insertObject('ellipse')"
+        >
           <oe-icon name="ellipse" [size]="15" />
         </button>
-        <button type="button" class="oe-btn oe-btn--sm" (click)="insertObject('triangle')">
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          aria-label="Insert triangle"
+          title="Insert triangle"
+          (click)="insertObject('triangle')"
+        >
           <oe-icon name="triangle" [size]="15" />
         </button>
-        <button type="button" class="oe-btn oe-btn--sm" (click)="insertObject('line')">
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          aria-label="Insert line"
+          title="Insert line"
+          (click)="insertObject('line')"
+        >
           <oe-icon name="line" [size]="15" />
         </button>
-        <button type="button" class="oe-btn oe-btn--sm" (click)="insertObject('arrow')">
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
+          aria-label="Insert arrow"
+          title="Insert arrow"
+          (click)="insertObject('arrow')"
+        >
           <oe-icon name="arrow" [size]="15" />
         </button>
         <button type="button" class="oe-btn oe-btn--sm" (click)="insertImgInput.click()">
@@ -217,6 +241,8 @@
         <button
           type="button"
           class="oe-btn oe-btn--sm"
+          aria-label="Duplicate selected objects"
+          title="Duplicate selected objects"
           [disabled]="selectedIds().size === 0"
           (click)="duplicateSelected()"
         >
@@ -355,7 +381,11 @@
               (click)="selectSlide(i)"
               (keydown.enter)="selectSlide(i)"
             >
-              <div class="slide-thumb-preview" [style.background]="s.backgroundColor">
+              <div
+                class="slide-thumb-preview"
+                [style.background]="s.backgroundColor"
+                [style.color]="thumbTextColor(s.backgroundColor)"
+              >
                 <strong>Slide {{ i + 1 }}</strong>
                 <span>{{ slidePreviewTitle(s) }}</span>
               </div>

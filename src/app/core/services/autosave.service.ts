@@ -19,8 +19,10 @@ export class AutosaveService {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private pendingProducer: (() => AutosavePayload | null) | null = null;
   private revisionCounter = 0;
+  private mutationSeq = 0;
 
   markUnsaved(): void {
+    this.mutationSeq += 1;
     if (this.persistence.settings().sessionOnlyMode) {
       this.status.set('session-only');
     } else {
@@ -41,6 +43,7 @@ export class AutosaveService {
     producer: () => AutosavePayload | null,
     debounceMs = SECURITY_LIMITS.autosaveDebounceMs,
   ): void {
+    this.mutationSeq += 1;
     this.pendingProducer = producer;
     if (this.persistence.settings().sessionOnlyMode) {
       this.status.set('session-only');
@@ -73,16 +76,20 @@ export class AutosaveService {
     const payload = producer();
     if (!payload) return false;
 
+    const capturedSeq = this.mutationSeq;
     this.status.set('saving');
     this.lastError.set(null);
 
     try {
       const saved = await this.persistence.saveSession(payload.session, payload.assets);
-      if (saved) {
-        this.lastSavedAt.set(Date.now());
-        this.status.set('saved-browser');
-      } else {
-        this.status.set('session-only');
+      // Only mark saved-browser if no newer edit occurred while this async save was in flight
+      if (this.mutationSeq === capturedSeq && this.timer === null) {
+        if (saved) {
+          this.lastSavedAt.set(Date.now());
+          this.status.set('saved-browser');
+        } else {
+          this.status.set('session-only');
+        }
       }
       return saved;
     } catch (err) {

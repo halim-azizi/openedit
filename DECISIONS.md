@@ -24,7 +24,11 @@ All selected runtime dependencies use verified permissive licenses compatible wi
 | `idb` | `8.0.4` | ISC | Typed IndexedDB wrapper for local autosave, session recovery, and binary assets |
 | `zod` | `4.6.7` | MIT | Runtime validation for persisted schemas and worker messages |
 
-*Note*: Exact installed versions will be synchronized with `package-lock.json` after `npm install`.
+*Note*: Exact resolved versions are pinned in `package-lock.json` and audited via `npm run license:check` (`THIRD_PARTY_NOTICES.md` — 123 runtime packages, 0 license violations). A package override (`"image-size": "^2.3.0"`) resolves two upstream transitive advisories inside `pptxgenjs@4.0.1` so `npm audit` reports **0 vulnerabilities**.
+
+## ADR-007: Dedicated Web Worker Offloading & Fallback
+- **Decision**: Offload OOXML ZIP validation/inspection (`archive-inspector.worker.ts`) via a typed `WorkerRpcService` with job IDs, cancellation, buffer cloning (so caller bytes never detach), and automatic main-thread fallback when `Worker` is unavailable (e.g., jsdom unit tests). PDF.js uses its own locally bundled `/assets/pdfjs/pdf.worker.min.mjs`.
+- **Rationale**: Keeps the main UI thread responsive when validating large DOCX/PPTX archives without breaking test environments or browsers without module worker support.
 
 ## ADR-003: Secure PDF Redaction Strategy
 - **Decision**: Implement true irreversible PDF redaction via a **rasterize-and-rebuild** pipeline (default 200 DPI, configurable) using `pdfjs-dist` canvas rendering + opaque black redaction fill on pixel buffers + brand-new PDF creation via `pdf-lib`.

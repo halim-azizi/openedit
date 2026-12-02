@@ -503,6 +503,24 @@ export class PptxEditorComponent implements OnInit, OnDestroy, HasUnsavedChanges
     return firstText ? firstText.slice(0, 34) : 'Empty slide';
   }
 
+  thumbTextColor(hexBg: string): string {
+    const cleaned = (hexBg || '#ffffff').replace('#', '').trim();
+    const full =
+      cleaned.length === 3
+        ? cleaned
+            .split('')
+            .map((c) => c + c)
+            .join('')
+        : cleaned.padEnd(6, 'f').slice(0, 6);
+    const num = Number.parseInt(full, 16);
+    if (Number.isNaN(num)) return '#0f172a';
+    const r = (num >> 16) & 255;
+    const g = (num >> 8) & 255;
+    const b = num & 255;
+    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return luminance < 0.5 ? '#f8fafc' : '#0f172a';
+  }
+
   // Object Editing
   insertObject(kind: SlideObjectKind): void {
     const slide = this.activeSlide();

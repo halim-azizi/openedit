@@ -114,6 +114,11 @@ export const ResizableImage = Image.extend({
   addAttributes() {
     return {
       ...this.parent?.(),
+      alt: {
+        default: 'Embedded document image',
+        parseHTML: (el) => el.getAttribute('alt') || 'Embedded document image',
+        renderHTML: (attrs) => ({ alt: attrs['alt'] || 'Embedded document image' }),
+      },
       width: {
         default: null,
         parseHTML: (el) => el.getAttribute('width') || el.style.width || null,

@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-02T12:11:50.063Z",
-  "runtimeCount": 124,
-  "totalCount": 777,
+  "generatedAt": "2026-12-02T13:19:52.839Z",
+  "runtimeCount": 123,
+  "totalCount": 776,
   "violations": [],
   "directRuntimeDependencies": [
     {
@@ -799,7 +799,7 @@
     },
     {
       "name": "image-size",
-      "version": "1.2.1",
+      "version": "2.3.0",
       "license": "MIT",
       "isDev": false,
       "isDirect": false
@@ -1017,13 +1017,6 @@
     {
       "name": "prosemirror-view",
       "version": "1.44.0",
-      "license": "MIT",
-      "isDev": false,
-      "isDirect": false
-    },
-    {
-      "name": "queue",
-      "version": "6.0.2",
       "license": "MIT",
       "isDev": false,
       "isDirect": false

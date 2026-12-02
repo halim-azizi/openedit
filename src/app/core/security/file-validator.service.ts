@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { UNSUPPORTED_LEGACY_EXTENSIONS } from '../configuration/app-config';
 import { DocumentType } from '../models/document.models';
+import { WorkerRpcService } from '../workers/worker-rpc.service';
 import { ZipSecurityService } from './zip-security.service';
 
 export interface ValidatedFileResult {
@@ -16,6 +17,7 @@ export interface ValidatedFileResult {
 @Injectable({ providedIn: 'root' })
 export class FileValidatorService {
   private readonly zipSecurity = inject(ZipSecurityService);
+  private readonly workerRpc = inject(WorkerRpcService);
 
   getExtension(fileName: string): string {
     const dotIndex = fileName.lastIndexOf('.');
@@ -107,41 +109,55 @@ export class FileValidatorService {
       };
     }
 
-    // Check ZIP magic bytes (PK\x03\x04) for DOCX / PPTX
+    // Check ZIP magic bytes (PK\x03\x04) for DOCX / PPTX (offloaded to Web Worker when available)
     if (header[0] === 0x50 && header[1] === 0x4b && header[2] === 0x03 && header[3] === 0x04) {
       try {
-        const { zip } = await this.zipSecurity.loadAndValidateZip(bytes);
-        const hasContentTypes = Boolean(zip.file('[Content_Types].xml'));
-        const hasWord = Boolean(zip.file('word/document.xml'));
-        const hasPpt = Boolean(zip.file('ppt/presentation.xml'));
-        const hasMacros =
-          Boolean(zip.file('word/vbaProject.bin')) || Boolean(zip.file('ppt/vbaProject.bin'));
+        // Clone buffer before sending to worker so original bytes remain intact for caller
+        const workerCopy = bytes.slice(0);
+        const inspected = await this.workerRpc.run<
+          { bytes: ArrayBuffer; fileName: string },
+          { valid: boolean; type?: 'docx' | 'pptx'; errorTitle?: string; errorMessage?: string }
+        >(
+          () =>
+            typeof Worker !== 'undefined'
+              ? new Worker(new URL('../workers/archive-inspector.worker', import.meta.url), {
+                  type: 'module',
+                })
+              : null,
+          'inspect-ooxml-zip',
+          { bytes: workerCopy, fileName },
+          async () => {
+            const { zip } = await this.zipSecurity.loadAndValidateZip(bytes);
+            const hasContentTypes = Boolean(zip.file('[Content_Types].xml'));
+            const hasWord = Boolean(zip.file('word/document.xml'));
+            const hasPpt = Boolean(zip.file('ppt/presentation.xml'));
+            const hasMacros =
+              Boolean(zip.file('word/vbaProject.bin')) || Boolean(zip.file('ppt/vbaProject.bin'));
 
-        if (hasMacros) {
-          return {
-            valid: false,
-            fileName,
-            byteLength: bytes.byteLength,
-            errorTitle: 'Macro-enabled document blocked',
-            errorMessage:
-              'This file contains VBA macros (vbaProject.bin). OpenEdit rejects macro-enabled documents for security.',
-          };
-        }
+            if (hasMacros) {
+              return {
+                valid: false,
+                errorTitle: 'Macro-enabled document blocked',
+                errorMessage:
+                  'This file contains VBA macros (vbaProject.bin). OpenEdit rejects macro-enabled documents for security.',
+              };
+            }
+            if (hasContentTypes && hasWord) return { valid: true, type: 'docx' };
+            if (hasContentTypes && hasPpt) return { valid: true, type: 'pptx' };
+            return {
+              valid: false,
+              errorTitle: 'Unsupported ZIP archive',
+              errorMessage:
+                'This ZIP archive is not a recognized Word (.docx) or PowerPoint (.pptx) package.',
+            };
+          },
+          { transfer: [workerCopy] },
+        );
 
-        if (hasContentTypes && hasWord) {
+        if (inspected.valid && inspected.type) {
           return {
             valid: true,
-            type: 'docx',
-            fileName,
-            byteLength: bytes.byteLength,
-            bytes,
-          };
-        }
-
-        if (hasContentTypes && hasPpt) {
-          return {
-            valid: true,
-            type: 'pptx',
+            type: inspected.type,
             fileName,
             byteLength: bytes.byteLength,
             bytes,
@@ -152,8 +168,9 @@ export class FileValidatorService {
           valid: false,
           fileName,
           byteLength: bytes.byteLength,
-          errorTitle: 'Unsupported ZIP archive',
+          errorTitle: inspected.errorTitle ?? 'Unsupported ZIP archive',
           errorMessage:
+            inspected.errorMessage ??
             'This ZIP archive is not a recognized Word (.docx) or PowerPoint (.pptx) package.',
         };
       } catch (err) {
