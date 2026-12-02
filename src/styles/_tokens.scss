@@ -1,0 +1,134 @@
+:root {
+  /* Color palette — Light theme */
+  --oe-bg: #f8fafc;
+  --oe-bg-subtle: #f1f5f9;
+  --oe-surface: #ffffff;
+  --oe-surface-elevated: #ffffff;
+  --oe-surface-hover: #f1f5f9;
+  --oe-surface-active: #e2e8f0;
+  --oe-canvas-bg: #e2e8f0;
+
+  --oe-border: #cbd5e1;
+  --oe-border-subtle: #e2e8f0;
+  --oe-border-strong: #94a3b8;
+
+  --oe-text: #0f172a;
+  --oe-text-secondary: #334155;
+  --oe-text-muted: #475569;
+
+  --oe-primary: #1d4ed8;
+  --oe-primary-hover: #1e40af;
+  --oe-primary-soft: #dbeafe;
+  --oe-primary-contrast: #ffffff;
+
+  --oe-accent: #0f766e;
+  --oe-accent-soft: #ccfbf1;
+
+  --oe-pdf: #dc2626;
+  --oe-pdf-soft: #fee2e2;
+  --oe-docx: #1d4ed8;
+  --oe-docx-soft: #dbeafe;
+  --oe-pptx: #c2410c;
+  --oe-pptx-soft: #ffedd5;
+
+  --oe-success: #15803d;
+  --oe-success-soft: #dcfce7;
+  --oe-warning: #b45309;
+  --oe-warning-soft: #fef3c7;
+  --oe-danger: #b91c1c;
+  --oe-danger-soft: #fee2e2;
+  --oe-info: #0369a1;
+  --oe-info-soft: #e0f2fe;
+
+  /* Typography */
+  --oe-font-sans:
+    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --oe-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Spacing & Sizing */
+  --oe-radius-sm: 6px;
+  --oe-radius-md: 10px;
+  --oe-radius-lg: 14px;
+  --oe-radius-full: 9999px;
+
+  --oe-header-height: 56px;
+  --oe-toolbar-height: 46px;
+  --oe-statusbar-height: 32px;
+  --oe-sidebar-width: 248px;
+  --oe-properties-width: 280px;
+
+  /* Shadows */
+  --oe-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --oe-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --oe-shadow-lg: 0 12px 28px rgba(15, 23, 42, 0.14);
+  --oe-shadow-page: 0 2px 10px rgba(15, 23, 42, 0.14);
+
+  /* Focus ring */
+  --oe-focus-ring: 0 0 0 3px rgba(29, 78, 216, 0.4);
+  --oe-transition-fast: 140ms ease;
+
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --oe-bg: #0b1120;
+  --oe-bg-subtle: #0f172a;
+  --oe-surface: #111827;
+  --oe-surface-elevated: #1e293b;
+  --oe-surface-hover: #1f2937;
+  --oe-surface-active: #334155;
+  --oe-canvas-bg: #1e293b;
+
+  --oe-border: #334155;
+  --oe-border-subtle: #1e293b;
+  --oe-border-strong: #475569;
+
+  --oe-text: #f8fafc;
+  --oe-text-secondary: #cbd5e1;
+  --oe-text-muted: #94a3b8;
+
+  --oe-primary: #60a5fa;
+  --oe-primary-hover: #93c5fd;
+  --oe-primary-soft: rgba(59, 130, 246, 0.18);
+  --oe-primary-contrast: #0f172a;
+
+  --oe-accent: #2dd4bf;
+  --oe-accent-soft: rgba(45, 212, 191, 0.16);
+
+  --oe-pdf: #f87171;
+  --oe-pdf-soft: rgba(239, 68, 68, 0.18);
+  --oe-docx: #60a5fa;
+  --oe-docx-soft: rgba(59, 130, 246, 0.18);
+  --oe-pptx: #fb923c;
+  --oe-pptx-soft: rgba(249, 115, 22, 0.18);
+
+  --oe-success: #4ade80;
+  --oe-success-soft: rgba(34, 197, 94, 0.16);
+  --oe-warning: #fbbf24;
+  --oe-warning-soft: rgba(245, 158, 11, 0.16);
+  --oe-danger: #f87171;
+  --oe-danger-soft: rgba(239, 68, 68, 0.16);
+  --oe-info: #38bdf8;
+  --oe-info-soft: rgba(14, 165, 233, 0.16);
+
+  --oe-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --oe-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45);
+  --oe-shadow-lg: 0 12px 28px rgba(0, 0, 0, 0.55);
+  --oe-shadow-page: 0 4px 18px rgba(0, 0, 0, 0.5);
+
+  --oe-focus-ring: 0 0 0 3px rgba(96, 165, 250, 0.5);
+
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

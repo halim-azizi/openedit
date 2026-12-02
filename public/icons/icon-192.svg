@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192" role="img" aria-label="OpenEdit logo">
+  <defs>
+    <linearGradient id="oeBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1d4ed8"/>
+      <stop offset="100%" stop-color="#0f766e"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="168" height="168" rx="36" fill="url(#oeBg)"/>
+  <path d="M56 48h54l26 26v70a10 10 0 0 1-10 10H56a10 10 0 0 1-10-10V58a10 10 0 0 1 10-10z" fill="#ffffff" fill-opacity="0.96"/>
+  <path d="M110 48v22a4 4 0 0 0 4 4h22z" fill="#bfdbfe"/>
+  <rect x="64" y="88" width="54" height="10" rx="5" fill="#1d4ed8"/>
+  <rect x="64" y="108" width="42" height="10" rx="5" fill="#0f766e"/>
+  <rect x="64" y="128" width="30" height="10" rx="5" fill="#64748b"/>
+  <path d="M116 138l22-22 10 10-22 22-13 3z" fill="#f59e0b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round"/>
+</svg>
