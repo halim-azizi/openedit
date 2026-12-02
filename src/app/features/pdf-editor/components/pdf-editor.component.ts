@@ -33,7 +33,9 @@ import {
   NormalizedPoint,
   NormalizedRect,
   PdfAnnotation,
+  PdfDetectedTextLine,
   PdfFormFieldModel,
+  PdfInlineTextEditAnnotation,
   PdfPageModel,
   PdfRedactAnnotation,
   PdfSearchMatch,
@@ -99,6 +101,7 @@ export class PdfEditorComponent implements OnInit, OnDestroy, HasUnsavedChanges 
   readonly activePageIndex = signal<number>(0);
   readonly selectedPageIds = signal<Set<string>>(new Set());
   readonly selectedAnnotationId = signal<string | null>(null);
+  readonly activeInlineEditId = signal<string | null>(null);
 
   readonly searchOpen = signal<boolean>(false);
   readonly searchQuery = signal<string>('');
@@ -142,6 +145,7 @@ export class PdfEditorComponent implements OnInit, OnDestroy, HasUnsavedChanges 
   private zCounter = 1;
   private searchAbort: AbortController | null = null;
   private unregisterShortcuts: Array<() => void> = [];
+  private pendingInlineBaseSnapshot = new Map<string, PdfAnnotation[]>();
 
   ngOnInit(): void {
     this.registerShortcuts();
@@ -637,6 +641,116 @@ export class PdfEditorComponent implements OnInit, OnDestroy, HasUnsavedChanges 
   onUpdateAnnotationRect(evt: { id: string; rect: NormalizedRect }): void {
     const next = this.annotations().map((a) => (a.id === evt.id ? { ...a, rect: evt.rect } : a));
     this.commitAnnotationChange('Move/Resize annotation', next, `rect:${evt.id}`);
+  }
+
+  onBeginInlineTextEdit(evt: {
+    pageId: string;
+    line: PdfDetectedTextLine;
+    backgroundColor: string;
+    textColor: string;
+  }): void {
+    const existing = this.annotations().find(
+      (a): a is PdfInlineTextEditAnnotation =>
+        a.kind === 'inline-edit' && a.pageId === evt.pageId && a.lineId === evt.line.id,
+    );
+    if (existing) {
+      this.selectedAnnotationId.set(existing.id);
+      this.activeInlineEditId.set(existing.id);
+      return;
+    }
+
+    const prevList = this.annotations();
+    const id = `inline_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    this.zCounter += 1;
+    const created: PdfInlineTextEditAnnotation = {
+      id,
+      pageId: evt.pageId,
+      kind: 'inline-edit',
+      zIndex: this.zCounter,
+      lineId: evt.line.id,
+      originalText: evt.line.text,
+      text: evt.line.text,
+      originalRect: { ...evt.line.rect },
+      rect: { ...evt.line.rect },
+      pdfBox: { ...evt.line.pdfBox },
+      backgroundColor: evt.backgroundColor,
+      textColor: evt.textColor,
+      fontFamily: evt.line.fontFamily,
+      fontSize: evt.line.fontSizePt,
+      bold: evt.line.bold,
+      italic: evt.line.italic,
+      opacity: 1,
+      rotation: 0,
+    };
+
+    // Defer history entry until actual text change so clicking without editing leaves no clutter
+    this.pendingInlineBaseSnapshot.set(id, prevList);
+    this.annotations.set([...prevList, created]);
+    this.selectedAnnotationId.set(id);
+    this.activeInlineEditId.set(id);
+  }
+
+  onFocusInlineTextEdit(id: string): void {
+    this.selectedAnnotationId.set(id);
+    this.activeInlineEditId.set(id);
+  }
+
+  onInlineTextChange(evt: { id: string; text: string }): void {
+    const current = this.annotations();
+    const target = current.find(
+      (a): a is PdfInlineTextEditAnnotation => a.id === evt.id && a.kind === 'inline-edit',
+    );
+    if (!target) return;
+
+    const next = current.map((a) => (a.id === evt.id ? { ...a, text: evt.text } : a));
+    const baseSnapshot = this.pendingInlineBaseSnapshot.get(evt.id);
+
+    if (baseSnapshot) {
+      this.pendingInlineBaseSnapshot.delete(evt.id);
+      this.history().execute({
+        id: `inline_${Date.now()}_${Math.random()}`,
+        label: 'Edit PDF text',
+        timestamp: Date.now(),
+        coalesceKey: `inline:${evt.id}`,
+        execute: () => {
+          this.annotations.set(next);
+          this.markDirty();
+        },
+        undo: () => {
+          this.annotations.set(baseSnapshot);
+          this.activeInlineEditId.set(null);
+          this.markDirty();
+        },
+      });
+    } else {
+      this.commitAnnotationChange('Edit PDF text', next, `inline:${evt.id}`);
+    }
+  }
+
+  onInlineTextBlur(id: string): void {
+    if (this.activeInlineEditId() === id) {
+      this.activeInlineEditId.set(null);
+    }
+    const baseSnapshot = this.pendingInlineBaseSnapshot.get(id);
+    if (baseSnapshot) {
+      // User clicked a text line and closed without changing anything -> restore untouched state
+      this.pendingInlineBaseSnapshot.delete(id);
+      this.annotations.set(baseSnapshot);
+      if (this.selectedAnnotationId() === id) {
+        this.selectedAnnotationId.set(null);
+      }
+    }
+  }
+
+  revertInlineEdit(id: string): void {
+    const next = this.annotations().filter((a) => a.id !== id);
+    this.commitAnnotationChange('Revert PDF text edit', next);
+    if (this.selectedAnnotationId() === id) {
+      this.selectedAnnotationId.set(null);
+    }
+    if (this.activeInlineEditId() === id) {
+      this.activeInlineEditId.set(null);
+    }
   }
 
   patchSelected(patch: Record<string, unknown>): void {
@@ -1192,6 +1306,27 @@ export class PdfEditorComponent implements OnInit, OnDestroy, HasUnsavedChanges 
                 ctx.fillStyle = a.color;
                 for (const r of a.rects) {
                   ctx.fillRect(r.x * w, r.y * h, r.w * w, r.h * h);
+                }
+                ctx.restore();
+              } else if (a.kind === 'inline-edit') {
+                ctx.save();
+                ctx.fillStyle = a.backgroundColor;
+                ctx.fillRect(
+                  a.originalRect.x * w,
+                  a.originalRect.y * h,
+                  a.originalRect.w * w,
+                  a.originalRect.h * h,
+                );
+                if (a.text.length > 0) {
+                  ctx.fillStyle = a.textColor;
+                  ctx.font = `${a.italic ? 'italic ' : ''}${a.bold ? 'bold ' : ''}${a.fontSize * scale}px ${
+                    a.fontFamily === 'TimesRoman'
+                      ? 'Georgia, serif'
+                      : a.fontFamily === 'Courier'
+                        ? 'monospace'
+                        : 'Helvetica, Arial, sans-serif'
+                  }`;
+                  ctx.fillText(a.text, a.rect.x * w, a.rect.y * h + a.fontSize * scale);
                 }
                 ctx.restore();
               } else if (a.kind === 'text') {

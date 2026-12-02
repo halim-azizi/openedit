@@ -140,7 +140,7 @@
           class="oe-btn oe-btn--sm"
           [class.oe-btn--active]="activeTool() === 'select'"
           data-testid="tool-select"
-          title="Select & move annotations"
+          title="Select & move annotations (double-click PDF text to edit directly)"
           (click)="activeTool.set('select')"
         >
           <oe-icon name="select" [size]="15" />
@@ -149,13 +149,24 @@
         <button
           type="button"
           class="oe-btn oe-btn--sm"
+          [class.oe-btn--active]="activeTool() === 'edit-text'"
+          data-testid="tool-edit-text"
+          title="Click any existing text in the PDF to edit or delete it directly"
+          (click)="activeTool.set('edit-text')"
+        >
+          <oe-icon name="pen" [size]="15" />
+          Edit Text
+        </button>
+        <button
+          type="button"
+          class="oe-btn oe-btn--sm"
           [class.oe-btn--active]="activeTool() === 'text'"
           data-testid="tool-text"
-          title="Add text annotation"
+          title="Add new text box"
           (click)="activeTool.set('text')"
         >
           <oe-icon name="text" [size]="15" />
-          Text
+          Add Text
         </button>
         <button
           type="button"
@@ -653,12 +664,17 @@
             [activeTool]="activeTool()"
             [annotations]="annotationsForPage(p.page.id)"
             [selectedAnnotationId]="selectedAnnotationId()"
+            [activeInlineEditId]="activeInlineEditId()"
             [formFields]="formFieldsForPage(p.page.id)"
             [formValues]="formValues()"
             [searchMatches]="matchesForPage(p.page.id)"
             [activeMatchId]="activeMatch()?.id ?? null"
             (becameVisible)="onPageVisible($event)"
             (selectAnnotation)="selectedAnnotationId.set($event)"
+            (beginInlineTextEdit)="onBeginInlineTextEdit($event)"
+            (focusInlineTextEdit)="onFocusInlineTextEdit($event)"
+            (inlineTextChange)="onInlineTextChange($event)"
+            (inlineTextBlur)="onInlineTextBlur($event)"
             (createRectAnnotation)="onCreateRectAnnotation($event)"
             (createFreehand)="onCreateFreehand($event)"
             (updateAnnotationRect)="onUpdateAnnotationRect($event)"
@@ -672,6 +688,85 @@
         @if (selectedAnnotation(); as sel) {
           <div class="prop-section">
             <h3>Selected: {{ sel.kind }}</h3>
+
+            @if (sel.kind === 'inline-edit') {
+              <div class="oe-banner oe-banner--info" style="font-size: 12px">
+                <div>
+                  <strong>Direct Text Edit:</strong> Click the text on the page to type or delete
+                  directly. Original text is stripped from the PDF stream on export.
+                </div>
+              </div>
+              <label class="prop-field">
+                Text
+                <input
+                  type="text"
+                  class="oe-input"
+                  data-testid="pdf-prop-inline-text"
+                  [value]="sel.text"
+                  (input)="onInlineTextChange({ id: sel.id, text: $any($event.target).value })"
+                />
+              </label>
+              <div class="prop-row">
+                <label class="prop-field" style="flex: 1">
+                  Font
+                  <select
+                    class="oe-select"
+                    [value]="sel.fontFamily"
+                    (change)="patchSelected({ fontFamily: $any($event.target).value })"
+                  >
+                    <option value="Helvetica">Helvetica (Sans)</option>
+                    <option value="TimesRoman">Times (Serif)</option>
+                    <option value="Courier">Courier (Mono)</option>
+                  </select>
+                </label>
+                <label class="prop-field" style="width: 68px">
+                  Size
+                  <input
+                    type="number"
+                    min="6"
+                    max="72"
+                    step="0.5"
+                    class="oe-input"
+                    [value]="sel.fontSize"
+                    (input)="patchSelected({ fontSize: +$any($event.target).value || 12 })"
+                  />
+                </label>
+              </div>
+              <div class="prop-row">
+                <button
+                  type="button"
+                  class="oe-btn oe-btn--sm"
+                  [class.oe-btn--active]="sel.bold"
+                  (click)="patchSelected({ bold: !sel.bold })"
+                >
+                  <strong>B</strong>
+                </button>
+                <button
+                  type="button"
+                  class="oe-btn oe-btn--sm"
+                  [class.oe-btn--active]="sel.italic"
+                  (click)="patchSelected({ italic: !sel.italic })"
+                >
+                  <em>I</em>
+                </button>
+                <label class="prop-field" style="flex: 1">
+                  Color
+                  <input
+                    type="color"
+                    [value]="sel.textColor"
+                    (input)="patchSelected({ textColor: $any($event.target).value })"
+                  />
+                </label>
+              </div>
+              <button
+                type="button"
+                class="oe-btn oe-btn--sm"
+                data-testid="pdf-revert-inline-btn"
+                (click)="revertInlineEdit(sel.id)"
+              >
+                Revert to Original (“{{ sel.originalText }}”)
+              </button>
+            }
 
             @if (sel.kind === 'text') {
               <label class="prop-field">

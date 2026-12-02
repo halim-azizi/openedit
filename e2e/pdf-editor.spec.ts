@@ -1,7 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { PDFDocument } from 'pdf-lib';
+import {
+  PDFArray,
+  PDFDocument,
+  PDFName,
+  PDFRawStream,
+  StandardFonts,
+  decodePDFRawStream,
+} from 'pdf-lib';
 
 test.describe('Phase 2 — Complete PDF Editor & Secure Redaction', () => {
   test('opens sample PDF, searches, annotates, fills AcroForm, reorders/rotates, undoes/redoes, and exports valid modified PDF', async ({
@@ -96,5 +103,80 @@ test.describe('Phase 2 — Complete PDF Editor & Secure Redaction', () => {
     expect(rawText).not.toContain('REDACT_SECRET_META_7732');
     expect(rawText).not.toContain('REDACT_SECRET_FORM_5519');
     expect(rawText).not.toContain('REDACT_SECRET_ATTACH_3308');
+  });
+
+  test('direct inline PDF text editing modifies detected CV text in place and strips original text on export', async ({
+    page,
+  }) => {
+    const cvDoc = await PDFDocument.create();
+    const font = await cvDoc.embedFont(StandardFonts.Helvetica);
+    const p = cvDoc.addPage([612, 792]);
+    p.drawText('Alex Morgan - Resume', { x: 60, y: 720, size: 18, font });
+    p.drawText('3 years experience in Angular', { x: 60, y: 680, size: 12, font });
+    p.drawText('Open Source Maintainer', { x: 60, y: 650, size: 12, font });
+    const cvBytes = await cvDoc.save();
+
+    await page.goto('/pdf');
+    await page.getByTestId('pdf-file-input').setInputFiles({
+      name: 'alex-cv.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(cvBytes),
+    });
+
+    await expect(page.getByTestId('pdf-page-indicator')).toContainText('of 1');
+
+    // Switch to Edit Text mode and click directly on the detected experience line
+    await page.getByTestId('tool-edit-text').click();
+    const expLine = page.locator(
+      '[data-testid="pdf-inline-line"][data-line-text*="3 years experience"]',
+    );
+    await expect(expLine).toBeVisible();
+    await expLine.click();
+
+    // Edit directly in place like a normal document
+    const inlineInput = page.getByTestId('pdf-inline-text-input');
+    await expect(inlineInput).toBeVisible();
+    await inlineInput.fill('6 years experience in Angular');
+    await inlineInput.press('Enter');
+
+    await expect(page.getByTestId('pdf-inline-text-display')).toContainText(
+      '6 years experience in Angular',
+    );
+
+    // Export and verify the underlying PDF streams contain ONLY the updated text
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('pdf-export-btn').click(),
+    ]);
+    const outPath = await download.path();
+    expect(outPath).not.toBeNull();
+    const exportedBytes = fs.readFileSync(outPath!);
+    const parsed = await PDFDocument.load(exportedBytes);
+    const outPage = parsed.getPage(0);
+    const contents = parsed.context.lookup(outPage.node.get(PDFName.of('Contents')));
+    const streams: PDFRawStream[] = [];
+    if (contents instanceof PDFRawStream) {
+      streams.push(contents);
+    } else if (contents instanceof PDFArray) {
+      for (let i = 0; i < contents.size(); i++) {
+        const s = parsed.context.lookup(contents.get(i));
+        if (s instanceof PDFRawStream) streams.push(s);
+      }
+    }
+    const decodedAll = streams
+      .map((s) => Buffer.from(decodePDFRawStream(s).decode()).toString('latin1'))
+      .join('\n')
+      .replace(/<([0-9A-Fa-f]+)>/g, (_, hex: string) => {
+        let out = '';
+        for (let i = 0; i + 1 < hex.length; i += 2) {
+          out += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16));
+        }
+        return out;
+      });
+
+    expect(decodedAll).toContain('Alex Morgan - Resume');
+    expect(decodedAll).toContain('Open Source Maintainer');
+    expect(decodedAll).toContain('6 years experience in Angular');
+    expect(decodedAll).not.toContain('3 years experience in Angular');
   });
 });

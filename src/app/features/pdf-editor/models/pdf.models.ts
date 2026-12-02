@@ -1,5 +1,6 @@
 export type PdfTool =
   | 'select'
+  | 'edit-text'
   | 'pan'
   | 'text'
   | 'highlight'
@@ -16,6 +17,33 @@ export type PdfTool =
   | 'stamp'
   | 'cover-replace'
   | 'redact';
+
+export interface PdfUserSpaceBox {
+  /** Left edge in unrotated PDF user-space points */
+  x: number;
+  /** Bottom edge in unrotated PDF user-space points */
+  y: number;
+  /** Width in PDF user-space points */
+  width: number;
+  /** Height in PDF user-space points */
+  height: number;
+  /** Text baseline Y in PDF user-space points */
+  baselineY: number;
+  /** Detected font size in PDF points */
+  fontSizePt: number;
+}
+
+export interface PdfDetectedTextLine {
+  id: string;
+  pageId: string;
+  text: string;
+  rect: NormalizedRect;
+  pdfBox: PdfUserSpaceBox;
+  fontFamily: PdfFontChoice;
+  fontSizePt: number;
+  bold: boolean;
+  italic: boolean;
+}
 
 export type PdfFontChoice = 'Helvetica' | 'TimesRoman' | 'Courier';
 
@@ -116,6 +144,21 @@ export interface PdfStampAnnotation extends PdfAnnotationBase {
   color: string;
 }
 
+export interface PdfInlineTextEditAnnotation extends PdfAnnotationBase {
+  kind: 'inline-edit';
+  lineId: string;
+  originalText: string;
+  text: string;
+  originalRect: NormalizedRect;
+  pdfBox: PdfUserSpaceBox;
+  backgroundColor: string;
+  textColor: string;
+  fontFamily: PdfFontChoice;
+  fontSize: number;
+  bold: boolean;
+  italic: boolean;
+}
+
 export interface PdfCoverReplaceAnnotation extends PdfAnnotationBase {
   kind: 'cover-replace';
   originalText: string;
@@ -133,6 +176,7 @@ export interface PdfRedactAnnotation extends PdfAnnotationBase {
 
 export type PdfAnnotation =
   | PdfTextAnnotation
+  | PdfInlineTextEditAnnotation
   | PdfMarkupAnnotation
   | PdfDrawAnnotation
   | PdfShapeAnnotation

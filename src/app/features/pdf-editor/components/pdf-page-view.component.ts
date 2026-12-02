@@ -7,6 +7,7 @@ import {
   OnDestroy,
   SimpleChanges,
   computed,
+  effect,
   inject,
   input,
   output,
@@ -18,7 +19,9 @@ import {
   NormalizedPoint,
   NormalizedRect,
   PdfAnnotation,
+  PdfDetectedTextLine,
   PdfFormFieldModel,
+  PdfInlineTextEditAnnotation,
   PdfPageModel,
   PdfSearchMatch,
   PdfTool,
@@ -62,10 +65,69 @@ import { clamp01, getVisualPageSizePt } from '../utilities/pdf-coords';
       .search-layer,
       .overlay-svg,
       .annot-dom-layer,
+      .inline-text-hit-layer,
       .form-layer {
         position: absolute;
         inset: 0;
         pointer-events: none;
+      }
+      .inline-text-hit {
+        position: absolute;
+        pointer-events: auto;
+        cursor: text;
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: 2px;
+        padding: 0;
+        transition:
+          background 100ms ease,
+          border-color 100ms ease;
+
+        &:hover,
+        &:focus-visible {
+          background: rgba(29, 78, 216, 0.08);
+          border-color: rgba(29, 78, 216, 0.55);
+          outline: none;
+        }
+      }
+      .inline-edit-surface {
+        position: relative;
+        min-width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        box-sizing: border-box;
+        cursor: text;
+      }
+      .inline-edit-display {
+        white-space: pre;
+        line-height: 1.1;
+        padding: 0 2px;
+        min-width: 100%;
+        min-height: 100%;
+        display: flex;
+        align-items: center;
+        border-radius: 2px;
+        border: 1px solid transparent;
+        cursor: text;
+        text-align: left;
+
+        &.edit-mode-hover:hover {
+          border-color: rgba(29, 78, 216, 0.55);
+        }
+      }
+      .inline-edit-input {
+        width: 100%;
+        min-width: 100%;
+        height: 100%;
+        border: none;
+        outline: 1.5px solid #1d4ed8;
+        border-radius: 2px;
+        padding: 0 2px;
+        margin: 0;
+        line-height: 1.1;
+        box-sizing: border-box;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
       }
       .overlay-svg {
         width: 100%;
@@ -157,6 +219,7 @@ import { clamp01, getVisualPageSizePt } from '../utilities/pdf-coords';
         [style.pointer-events]="isTextSelectionTool() ? 'auto' : 'none'"
         [style.z-index]="isTextSelectionTool() ? 18 : 5"
         (mouseup)="onTextLayerMouseUp()"
+        (dblclick)="onTextLayerDblClick($event)"
       >
         @for (span of textSpans(); track $index) {
           <span
@@ -371,23 +434,86 @@ import { clamp01, getVisualPageSizePt } from '../utilities/pdf-coords';
         }
       </div>
 
-      <!-- DOM Annotations Layer (Selectable, Draggable, Resizable) -->
-      <div class="annot-dom-layer" style="z-index: 14;">
+      <!-- Direct Click-to-Edit Detected Text Layer -->
+      @if (activeTool() === 'edit-text') {
+        <div class="inline-text-hit-layer" style="z-index: 16;">
+          @for (line of uneditedTextLines(); track line.id) {
+            <button
+              type="button"
+              class="inline-text-hit"
+              [attr.data-testid]="'pdf-inline-line'"
+              [attr.data-line-text]="line.text"
+              [attr.aria-label]="'Edit PDF text: ' + line.text"
+              [title]="'Click to edit: ' + line.text"
+              [style.left.%]="line.rect.x * 100"
+              [style.top.%]="line.rect.y * 100"
+              [style.width.%]="line.rect.w * 100"
+              [style.height.%]="line.rect.h * 100"
+              (click)="onClickDetectedLine(line)"
+            ></button>
+          }
+        </div>
+      }
+
+      <!-- DOM Annotations Layer (Selectable, Draggable, Resizable, Inline Text Edits) -->
+      <div class="annot-dom-layer" [style.z-index]="activeTool() === 'edit-text' ? 19 : 14">
         @for (a of annotations(); track a.id) {
           <div
             class="annot-item"
-            [class.selected]="a.id === selectedAnnotationId()"
+            [class.selected]="a.id === selectedAnnotationId() && a.kind !== 'inline-edit'"
             [attr.data-annotation-id]="a.id"
             [attr.data-annotation-kind]="a.kind"
             [style.left.%]="a.rect.x * 100"
             [style.top.%]="a.rect.y * 100"
-            [style.width.%]="a.rect.w * 100"
+            [style.width.%]="a.kind === 'inline-edit' ? null : a.rect.w * 100"
+            [style.min-width.%]="a.kind === 'inline-edit' ? a.rect.w * 100 : null"
             [style.height.%]="a.rect.h * 100"
             [style.opacity]="a.opacity"
             [style.transform]="a.rotation ? 'rotate(' + a.rotation + 'deg)' : null"
+            [style.cursor]="a.kind === 'inline-edit' ? 'text' : 'move'"
             (pointerdown)="onAnnotationPointerDown($event, a)"
           >
-            @if (a.kind === 'text') {
+            @if (a.kind === 'inline-edit') {
+              <div class="inline-edit-surface" [style.background]="a.backgroundColor">
+                @if (activeInlineEditId() === a.id) {
+                  <input
+                    type="text"
+                    class="inline-edit-input"
+                    data-testid="pdf-inline-text-input"
+                    [attr.aria-label]="'Edit text line'"
+                    [value]="a.text"
+                    [size]="Math.max(4, a.text.length + 2)"
+                    [style.background]="a.backgroundColor"
+                    [style.color]="a.textColor"
+                    [style.font-size.px]="a.fontSize * zoom()"
+                    [style.font-weight]="a.bold ? '700' : '400'"
+                    [style.font-style]="a.italic ? 'italic' : 'normal'"
+                    [style.font-family]="fontCssFamily(a.fontFamily)"
+                    (pointerdown)="$event.stopPropagation()"
+                    (input)="onInlineInputChange(a, $any($event.target).value)"
+                    (keydown)="onInlineInputKeydown($event)"
+                    (blur)="inlineTextBlur.emit(a.id)"
+                  />
+                } @else {
+                  <button
+                    type="button"
+                    class="inline-edit-display"
+                    [class.edit-mode-hover]="activeTool() === 'edit-text'"
+                    data-testid="pdf-inline-text-display"
+                    [attr.aria-label]="'Edit PDF text: ' + (a.text || 'empty line')"
+                    [style.background]="a.backgroundColor"
+                    [style.color]="a.textColor"
+                    [style.font-size.px]="a.fontSize * zoom()"
+                    [style.font-weight]="a.bold ? '700' : '400'"
+                    [style.font-style]="a.italic ? 'italic' : 'normal'"
+                    [style.font-family]="fontCssFamily(a.fontFamily)"
+                    (click)="onClickInlineEdit($event, a)"
+                  >
+                    {{ a.text }}
+                  </button>
+                }
+              </div>
+            } @else if (a.kind === 'text') {
               <div
                 style="width: 100%; height: 100%; padding: 2px 4px; white-space: pre-wrap; overflow: hidden;"
                 [style.color]="a.color"
@@ -446,7 +572,7 @@ import { clamp01, getVisualPageSizePt } from '../utilities/pdf-coords';
               />
             }
 
-            @if (a.id === selectedAnnotationId()) {
+            @if (a.id === selectedAnnotationId() && a.kind !== 'inline-edit') {
               <div
                 class="resize-handle"
                 title="Drag to resize"
@@ -484,6 +610,7 @@ export class PdfPageViewComponent implements AfterViewInit, OnChanges, OnDestroy
   readonly activeTool = input.required<PdfTool>();
   readonly annotations = input<PdfAnnotation[]>([]);
   readonly selectedAnnotationId = input<string | null>(null);
+  readonly activeInlineEditId = input<string | null>(null);
   readonly formFields = input<PdfFormFieldModel[]>([]);
   readonly formValues = input<Record<string, string | boolean>>({});
   readonly searchMatches = input<PdfSearchMatch[]>([]);
@@ -491,6 +618,15 @@ export class PdfPageViewComponent implements AfterViewInit, OnChanges, OnDestroy
 
   readonly becameVisible = output<number>();
   readonly selectAnnotation = output<string | null>();
+  readonly beginInlineTextEdit = output<{
+    pageId: string;
+    line: PdfDetectedTextLine;
+    backgroundColor: string;
+    textColor: string;
+  }>();
+  readonly focusInlineTextEdit = output<string>();
+  readonly inlineTextChange = output<{ id: string; text: string }>();
+  readonly inlineTextBlur = output<string>();
   readonly createRectAnnotation = output<{
     pageId: string;
     tool: PdfTool;
@@ -508,8 +644,40 @@ export class PdfPageViewComponent implements AfterViewInit, OnChanges, OnDestroy
 
   readonly isRendered = signal(false);
   readonly textSpans = signal<RenderedTextSpan[]>([]);
+  readonly detectedTextLines = signal<PdfDetectedTextLine[]>([]);
   readonly draftRect = signal<NormalizedRect | null>(null);
   readonly draftDrawPoints = signal<NormalizedPoint[]>([]);
+
+  readonly uneditedTextLines = computed(() => {
+    const editedLineIds = new Set(
+      this.annotations()
+        .filter((a): a is PdfInlineTextEditAnnotation => a.kind === 'inline-edit')
+        .map((a) => a.lineId),
+    );
+    return this.detectedTextLines().filter((line) => !editedLineIds.has(line.id));
+  });
+
+  constructor() {
+    effect(() => {
+      const activeId = this.activeInlineEditId();
+      if (!activeId) return;
+      const onThisPage = this.annotations().some(
+        (a) => a.id === activeId && a.kind === 'inline-edit',
+      );
+      if (!onThisPage) return;
+      queueMicrotask(() => {
+        const host = this.pageContainerRef()?.nativeElement;
+        const inputEl = host?.querySelector<HTMLInputElement>(
+          `[data-annotation-id="${activeId}"] input.inline-edit-input`,
+        );
+        if (inputEl && document.activeElement !== inputEl) {
+          inputEl.focus();
+          const len = inputEl.value.length;
+          inputEl.setSelectionRange(len, len);
+        }
+      });
+    });
+  }
 
   readonly displayWidth = computed(() => {
     const size = getVisualPageSizePt(this.page());
@@ -636,8 +804,12 @@ export class PdfPageViewComponent implements AfterViewInit, OnChanges, OnDestroy
       this.currentTask = null;
       this.isRendered.set(true);
 
-      const spans = await this.pdfService.extractTextSpans(this.page(), this.zoom());
+      const [spans, lines] = await Promise.all([
+        this.pdfService.extractTextSpans(this.page(), this.zoom()),
+        this.pdfService.extractEditableTextLines(this.page()),
+      ]);
       this.textSpans.set(spans);
+      this.detectedTextLines.set(lines);
     } catch (err) {
       // Expected when zoom or scroll cancels an in-flight render task
       if (err instanceof Error && err.name === 'RenderingCancelledException') {
@@ -786,6 +958,10 @@ export class PdfPageViewComponent implements AfterViewInit, OnChanges, OnDestroy
 
   onAnnotationPointerDown(event: PointerEvent, annot: PdfAnnotation): void {
     event.stopPropagation();
+    if (annot.kind === 'inline-edit') {
+      this.selectAnnotation.emit(annot.id);
+      return;
+    }
     this.selectAnnotation.emit(annot.id);
     if (this.activeTool() !== 'select') return;
 
@@ -854,5 +1030,183 @@ export class PdfPageViewComponent implements AfterViewInit, OnChanges, OnDestroy
 
   toSvgPoints(points: NormalizedPoint[]): string {
     return points.map((p) => `${(p.x * 1000).toFixed(1)},${(p.y * 1000).toFixed(1)}`).join(' ');
+  }
+
+  fontCssFamily(family: 'Helvetica' | 'TimesRoman' | 'Courier'): string {
+    if (family === 'TimesRoman') return 'Georgia, "Times New Roman", serif';
+    if (family === 'Courier') return '"Courier New", Courier, monospace';
+    return 'Helvetica, Arial, sans-serif';
+  }
+
+  onClickDetectedLine(line: PdfDetectedTextLine): void {
+    const colors = this.sampleLineColors(line.rect);
+    this.beginInlineTextEdit.emit({
+      pageId: this.page().id,
+      line,
+      backgroundColor: colors.backgroundColor,
+      textColor: colors.textColor,
+    });
+  }
+
+  onTextLayerDblClick(event: MouseEvent): void {
+    if (this.activeTool() !== 'select') return;
+    const container = this.pageContainerRef()?.nativeElement;
+    if (!container) return;
+    const box = container.getBoundingClientRect();
+    const nx = clamp01((event.clientX - box.left) / box.width);
+    const ny = clamp01((event.clientY - box.top) / box.height);
+
+    // Check existing inline edits first
+    const existing = this.annotations().find(
+      (a): a is PdfInlineTextEditAnnotation =>
+        a.kind === 'inline-edit' &&
+        nx >= a.rect.x - 0.01 &&
+        nx <= a.rect.x + a.rect.w + 0.01 &&
+        ny >= a.rect.y - 0.01 &&
+        ny <= a.rect.y + a.rect.h + 0.01,
+    );
+    if (existing) {
+      window.getSelection()?.removeAllRanges();
+      this.focusInlineTextEdit.emit(existing.id);
+      return;
+    }
+
+    const hit = this.uneditedTextLines().find(
+      (line) =>
+        nx >= line.rect.x - 0.01 &&
+        nx <= line.rect.x + line.rect.w + 0.01 &&
+        ny >= line.rect.y - 0.01 &&
+        ny <= line.rect.y + line.rect.h + 0.01,
+    );
+    if (hit) {
+      window.getSelection()?.removeAllRanges();
+      this.onClickDetectedLine(hit);
+    }
+  }
+
+  onClickInlineEdit(event: MouseEvent, annot: PdfInlineTextEditAnnotation): void {
+    event.stopPropagation();
+    this.focusInlineTextEdit.emit(annot.id);
+  }
+
+  onInlineInputChange(annot: PdfInlineTextEditAnnotation, value: string): void {
+    this.inlineTextChange.emit({ id: annot.id, text: value });
+  }
+
+  onInlineInputKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape' || event.key === 'Enter') {
+      event.preventDefault();
+      (event.target as HTMLInputElement).blur();
+    }
+  }
+
+  private sampleLineColors(rect: NormalizedRect): { backgroundColor: string; textColor: string } {
+    const fallback = { backgroundColor: '#ffffff', textColor: '#0f172a' };
+    const canvas = this.canvasRef()?.nativeElement;
+    if (!canvas || canvas.width < 4 || canvas.height < 4) return fallback;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return fallback;
+
+    const cw = canvas.width;
+    const ch = canvas.height;
+    const x0 = Math.max(0, Math.floor(rect.x * cw));
+    const y0 = Math.max(0, Math.floor(rect.y * ch));
+    const x1 = Math.min(cw - 1, Math.ceil((rect.x + rect.w) * cw));
+    const y1 = Math.min(ch - 1, Math.ceil((rect.y + rect.h) * ch));
+    const bw = Math.max(1, x1 - x0);
+    const bh = Math.max(1, y1 - y0);
+
+    const pad = Math.max(2, Math.round(cw * 0.004));
+    const sx0 = Math.max(0, x0 - pad);
+    const sy0 = Math.max(0, y0 - pad);
+    const sx1 = Math.min(cw, x1 + pad);
+    const sy1 = Math.min(ch, y1 + pad);
+    const sw = Math.max(1, sx1 - sx0);
+    const sh = Math.max(1, sy1 - sy0);
+
+    let data: Uint8ClampedArray;
+    try {
+      data = ctx.getImageData(sx0, sy0, sw, sh).data;
+    } catch {
+      return fallback;
+    }
+
+    const bgR: number[] = [];
+    const bgG: number[] = [];
+    const bgB: number[] = [];
+    const insidePixels: [number, number, number][] = [];
+
+    const relX0 = x0 - sx0;
+    const relY0 = y0 - sy0;
+    const relX1 = relX0 + bw;
+    const relY1 = relY0 + bh;
+
+    const step = Math.max(1, Math.floor(Math.max(sw, sh) / 64));
+    for (let py = 0; py < sh; py += step) {
+      for (let px = 0; px < sw; px += step) {
+        const idx = (py * sw + px) * 4;
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
+        const isBorder = px < relX0 || px >= relX1 || py < relY0 || py >= relY1;
+        if (isBorder) {
+          bgR.push(r);
+          bgG.push(g);
+          bgB.push(b);
+        } else {
+          insidePixels.push([r, g, b]);
+        }
+      }
+    }
+
+    const median = (arr: number[], def: number): number => {
+      if (arr.length === 0) return def;
+      const sorted = [...arr].sort((a, b) => a - b);
+      return sorted[Math.floor(sorted.length / 2)];
+    };
+
+    const bR = median(bgR, 255);
+    const bG = median(bgG, 255);
+    const bB = median(bgB, 255);
+    const backgroundColor = this.rgbToHex(bR, bG, bB);
+
+    const ranked = insidePixels
+      .map(([r, g, b]) => ({
+        r,
+        g,
+        b,
+        dist: Math.hypot(r - bR, g - bG, b - bB),
+      }))
+      .filter((p) => p.dist > 35)
+      .sort((a, b) => b.dist - a.dist);
+
+    if (ranked.length === 0) {
+      const lum = 0.2126 * bR + 0.7152 * bG + 0.0722 * bB;
+      return { backgroundColor, textColor: lum < 128 ? '#ffffff' : '#0f172a' };
+    }
+
+    const topCount = Math.max(1, Math.ceil(ranked.length * 0.25));
+    const top = ranked.slice(0, topCount);
+    const fR = median(
+      top.map((p) => p.r),
+      15,
+    );
+    const fG = median(
+      top.map((p) => p.g),
+      23,
+    );
+    const fB = median(
+      top.map((p) => p.b),
+      42,
+    );
+    return { backgroundColor, textColor: this.rgbToHex(fR, fG, fB) };
+  }
+
+  private rgbToHex(r: number, g: number, b: number): string {
+    const hex = (v: number) =>
+      Math.max(0, Math.min(255, Math.round(v)))
+        .toString(16)
+        .padStart(2, '0');
+    return `#${hex(r)}${hex(g)}${hex(b)}`;
   }
 }

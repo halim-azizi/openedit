@@ -15,6 +15,7 @@ import {
 import {
   PdfAnnotation,
   PdfFontChoice,
+  PdfInlineTextEditAnnotation,
   PdfPageModel,
   PdfRedactAnnotation,
 } from '../models/pdf.models';
@@ -25,6 +26,7 @@ import {
   normalizedVisualPointToPdfPt,
   normalizedVisualRectToPdfBox,
 } from '../utilities/pdf-coords';
+import { stripTextInBoxesFromPage } from '../utilities/pdf-text-stream';
 
 export interface PdfNormalExportInput {
   pages: PdfPageModel[];
@@ -163,11 +165,51 @@ export class PdfExportService {
       if (!pdfPage) continue;
       const pageAnnots = sortedAnnots.filter((a) => a.pageId === pageModel.id);
 
+      // Strip original PDF text-drawing operators for any inline text edits on this page
+      const inlineEdits = pageAnnots.filter(
+        (a): a is PdfInlineTextEditAnnotation => a.kind === 'inline-edit',
+      );
+      const strippedInlineIds =
+        inlineEdits.length > 0
+          ? stripTextInBoxesFromPage(
+              pdfPage,
+              inlineEdits.map((e) => ({ id: e.id, pdfBox: e.pdfBox })),
+            )
+          : new Set<string>();
+
       for (const annot of pageAnnots) {
         const box = normalizedVisualRectToPdfBox(annot.rect, pageModel);
         const pageRot = getEffectiveRotation(pageModel);
 
         switch (annot.kind) {
+          case 'inline-edit': {
+            const fg = hexToPdfRgb(annot.textColor);
+            const font = pickFont(annot.fontFamily, annot.bold, annot.italic);
+            // If original stream operators were not directly stripped (e.g. inside a Form XObject),
+            // paint the auto-sampled page background seamlessly behind the replacement text.
+            if (!strippedInlineIds.has(annot.id)) {
+              const bg = hexToPdfRgb(annot.backgroundColor);
+              const origBox = normalizedVisualRectToPdfBox(annot.originalRect, pageModel);
+              pdfPage.drawRectangle({
+                x: origBox.x,
+                y: origBox.y,
+                width: origBox.width,
+                height: origBox.height,
+                color: bg,
+                opacity: 1,
+              });
+            }
+            if (annot.text.length > 0) {
+              pdfPage.drawText(this.toWinAnsiSafe(annot.text), {
+                x: annot.pdfBox.x,
+                y: annot.pdfBox.baselineY,
+                size: annot.fontSize,
+                font,
+                color: fg,
+              });
+            }
+            break;
+          }
           case 'highlight': {
             const color = hexToPdfRgb(annot.color);
             for (const r of annot.rects) {

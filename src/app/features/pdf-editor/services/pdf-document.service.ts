@@ -17,6 +17,8 @@ import type {
 import { DocumentCapabilities, DocumentMetadata } from '../../../core/models/document.models';
 import {
   NormalizedRect,
+  PdfDetectedTextLine,
+  PdfFontChoice,
   PdfFormFieldModel,
   PdfPageModel,
   PdfSearchMatch,
@@ -375,6 +377,227 @@ export class PdfDocumentService {
       });
     }
     return spans;
+  }
+
+  /**
+   * Detects and groups PDF text items into directly editable lines with exact PDF user-space
+   * coordinates, normalized visual bounding boxes, and inferred typography.
+   */
+  async extractEditableTextLines(pageModel: PdfPageModel): Promise<PdfDetectedTextLine[]> {
+    if (pageModel.sourcePageIndex < 0) return [];
+    const src = this.sources.get(pageModel.sourceDocId);
+    if (!src) return [];
+
+    const pdfPage = await src.proxy.getPage(pageModel.sourcePageIndex + 1);
+    const rot = getEffectiveRotation(pageModel);
+    const viewport = pdfPage.getViewport({ scale: 1, rotation: rot });
+    const textContent = await pdfPage.getTextContent();
+    const styles = (textContent.styles ?? {}) as Record<
+      string,
+      { fontFamily?: string; ascent?: number; descent?: number }
+    >;
+
+    interface RawTextRun {
+      str: string;
+      visX: number;
+      visTop: number;
+      visRight: number;
+      visBottom: number;
+      visBaselineY: number;
+      visHeight: number;
+      pdfX: number;
+      pdfBaselineY: number;
+      pdfRight: number;
+      pdfFontSize: number;
+      fontFamily: PdfFontChoice;
+      bold: boolean;
+      italic: boolean;
+    }
+
+    const runs: RawTextRun[] = [];
+
+    for (const item of textContent.items) {
+      if (!('str' in item) || !item.str || !item.str.trim()) continue;
+      const tx = pdfjsLib.Util.transform(viewport.transform, item.transform);
+      const visHeight = Math.hypot(tx[2], tx[3]) || 12;
+      const visX = tx[4];
+      const visBaselineY = tx[5];
+      const visTop = visBaselineY - visHeight * 0.85;
+      const visWidth = Math.max(2, item.width);
+      const visBottom = visBaselineY + visHeight * 0.25;
+
+      const pdfFontSize =
+        Math.hypot(item.transform[0], item.transform[1]) ||
+        Math.hypot(item.transform[2], item.transform[3]) ||
+        item.height ||
+        12;
+      const pdfX = item.transform[4];
+      const pdfBaselineY = item.transform[5];
+      const pdfWidth = Math.max(2, item.width);
+
+      const style = styles[item.fontName];
+      const fontDescriptor = `${item.fontName ?? ''} ${style?.fontFamily ?? ''}`.toLowerCase();
+      let fontFamily: PdfFontChoice = 'Helvetica';
+      if (/mono|courier|consolas|menlo|code/.test(fontDescriptor)) {
+        fontFamily = 'Courier';
+      } else if (
+        /(?<!sans-)serif|times|georgia|garamond|cambria|palatino|baskerville/.test(fontDescriptor)
+      ) {
+        fontFamily = 'TimesRoman';
+      }
+      const bold = /bold|black|heavy|semibold|demi|\b[6789]00\b/.test(fontDescriptor);
+      const italic = /italic|oblique/.test(fontDescriptor);
+
+      runs.push({
+        str: item.str,
+        visX,
+        visTop,
+        visRight: visX + visWidth,
+        visBottom,
+        visBaselineY,
+        visHeight,
+        pdfX,
+        pdfBaselineY,
+        pdfRight: pdfX + pdfWidth,
+        pdfFontSize,
+        fontFamily,
+        bold,
+        italic,
+      });
+    }
+
+    // Sort top-to-bottom visually, then left-to-right
+    runs.sort((a, b) => {
+      const dy = a.visBaselineY - b.visBaselineY;
+      if (Math.abs(dy) > Math.max(3, Math.min(a.visHeight, b.visHeight) * 0.35)) {
+        return dy;
+      }
+      return a.visX - b.visX;
+    });
+
+    interface LineBucket {
+      runs: RawTextRun[];
+      visX: number;
+      visTop: number;
+      visRight: number;
+      visBottom: number;
+      visBaselineY: number;
+      visHeight: number;
+      pdfX: number;
+      pdfRight: number;
+      pdfBaselineY: number;
+      pdfFontSize: number;
+      fontFamily: PdfFontChoice;
+      bold: boolean;
+      italic: boolean;
+    }
+
+    const buckets: LineBucket[] = [];
+
+    for (const run of runs) {
+      let target: LineBucket | null = null;
+      for (let i = buckets.length - 1; i >= 0; i--) {
+        const b = buckets[i];
+        const sameBaseline =
+          Math.abs(run.visBaselineY - b.visBaselineY) <= Math.max(3, b.visHeight * 0.35);
+        if (!sameBaseline) {
+          if (run.visBaselineY - b.visBaselineY > 24) break;
+          continue;
+        }
+        const gap = run.visX - b.visRight;
+        const maxGap = Math.max(run.visHeight * 1.45, 16);
+        const sameSize =
+          Math.abs(run.pdfFontSize - b.pdfFontSize) <= Math.max(2.2, b.pdfFontSize * 0.25);
+        if (gap >= -run.visHeight * 0.5 && gap <= maxGap && sameSize) {
+          target = b;
+          break;
+        }
+      }
+
+      if (target) {
+        target.runs.push(run);
+        target.visX = Math.min(target.visX, run.visX);
+        target.visTop = Math.min(target.visTop, run.visTop);
+        target.visRight = Math.max(target.visRight, run.visRight);
+        target.visBottom = Math.max(target.visBottom, run.visBottom);
+        target.pdfX = Math.min(target.pdfX, run.pdfX);
+        target.pdfRight = Math.max(target.pdfRight, run.pdfRight);
+      } else {
+        buckets.push({
+          runs: [run],
+          visX: run.visX,
+          visTop: run.visTop,
+          visRight: run.visRight,
+          visBottom: run.visBottom,
+          visBaselineY: run.visBaselineY,
+          visHeight: run.visHeight,
+          pdfX: run.pdfX,
+          pdfRight: run.pdfRight,
+          pdfBaselineY: run.pdfBaselineY,
+          pdfFontSize: run.pdfFontSize,
+          fontFamily: run.fontFamily,
+          bold: run.bold,
+          italic: run.italic,
+        });
+      }
+    }
+
+    const lines: PdfDetectedTextLine[] = [];
+
+    for (let idx = 0; idx < buckets.length; idx++) {
+      const b = buckets[idx];
+      b.runs.sort((a, c) => a.visX - c.visX);
+
+      let joined = '';
+      let prevRight = b.runs[0].visX;
+      for (let rIdx = 0; rIdx < b.runs.length; rIdx++) {
+        const r = b.runs[rIdx];
+        if (rIdx > 0) {
+          const gap = r.visX - prevRight;
+          const needsSpace =
+            gap > r.visHeight * 0.16 && !joined.endsWith(' ') && !r.str.startsWith(' ');
+          if (needsSpace) joined += ' ';
+        }
+        joined += r.str;
+        prevRight = Math.max(prevRight, r.visRight);
+      }
+
+      const trimmed = joined.trim();
+      if (!trimmed) continue;
+
+      const padX = 1.5;
+      const padY = 1.5;
+      const x = Math.max(0, (b.visX - padX) / viewport.width);
+      const y = Math.max(0, (b.visTop - padY) / viewport.height);
+      const right = Math.min(1, (b.visRight + padX) / viewport.width);
+      const bottom = Math.min(1, (b.visBottom + padY) / viewport.height);
+
+      lines.push({
+        id: `line_${pageModel.id}_${idx}`,
+        pageId: pageModel.id,
+        text: trimmed,
+        rect: {
+          x,
+          y,
+          w: Math.max(0.015, right - x),
+          h: Math.max(0.014, bottom - y),
+        },
+        pdfBox: {
+          x: b.pdfX,
+          y: b.pdfBaselineY - b.pdfFontSize * 0.25,
+          width: Math.max(4, b.pdfRight - b.pdfX),
+          height: b.pdfFontSize * 1.15,
+          baselineY: b.pdfBaselineY,
+          fontSizePt: b.pdfFontSize,
+        },
+        fontFamily: b.fontFamily,
+        fontSizePt: Math.round(b.pdfFontSize * 10) / 10,
+        bold: b.bold,
+        italic: b.italic,
+      });
+    }
+
+    return lines;
   }
 
   /**

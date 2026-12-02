@@ -1,6 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import JSZip from 'jszip';
-import { PDFDocument, StandardFonts } from 'pdf-lib';
+import {
+  PDFArray,
+  PDFDocument,
+  PDFName,
+  PDFRawStream,
+  StandardFonts,
+  decodePDFRawStream,
+} from 'pdf-lib';
 import { PdfAnnotation, PdfPageModel } from '../models/pdf.models';
 import { PdfExportService } from './pdf-export.service';
 
@@ -207,5 +214,91 @@ describe('PdfExportService', () => {
     expect(rawLatin1).not.toContain('REDACT_SECRET_AUTHOR_8821');
     expect(rawLatin1).not.toContain('REDACT_SECRET_FORM_5519');
     expect(rawLatin1).not.toContain('REDACT_SECRET_ATTACH_3308');
+  });
+
+  it('direct inline text edit strips original text from PDF content stream and writes replacement', async () => {
+    const cvDoc = await PDFDocument.create();
+    const font = await cvDoc.embedFont(StandardFonts.Helvetica);
+    const page = cvDoc.addPage([612, 792]);
+    page.drawText('Alex Morgan - Senior Engineer', { x: 60, y: 720, size: 16, font });
+    page.drawText('3 years experience in Angular', { x: 60, y: 690, size: 12, font });
+    page.drawText('Based in Berlin', { x: 60, y: 660, size: 12, font });
+    const cvBytes = await cvDoc.save();
+
+    const pages: PdfPageModel[] = [
+      {
+        id: 'cv_p0',
+        sourceDocId: 'cv',
+        sourcePageIndex: 0,
+        widthPt: 612,
+        heightPt: 792,
+        originalRotation: 0,
+        addedRotation: 0,
+      },
+    ];
+
+    const exported = await service.exportNormalPdf({
+      pages,
+      sourceBytesByDocId: new Map([['cv', cvBytes]]),
+      annotations: [
+        {
+          id: 'ie_1',
+          pageId: 'cv_p0',
+          kind: 'inline-edit',
+          zIndex: 1,
+          lineId: 'line_cv_p0_1',
+          originalText: '3 years experience in Angular',
+          text: '6 years experience in Angular',
+          originalRect: { x: 60 / 612, y: (792 - 702) / 792, w: 180 / 612, h: 16 / 792 },
+          rect: { x: 60 / 612, y: (792 - 702) / 792, w: 180 / 612, h: 16 / 792 },
+          pdfBox: {
+            x: 60,
+            y: 687,
+            width: 175,
+            height: 14,
+            baselineY: 690,
+            fontSizePt: 12,
+          },
+          backgroundColor: '#ffffff',
+          textColor: '#000000',
+          fontFamily: 'Helvetica',
+          fontSize: 12,
+          bold: false,
+          italic: false,
+          opacity: 1,
+          rotation: 0,
+        },
+      ],
+      formValues: {},
+    });
+
+    // Decompress all content streams of page 0 and verify old text is stripped & new text exists
+    const reopened = await PDFDocument.load(exported);
+    const outPage = reopened.getPage(0);
+    const contents = reopened.context.lookup(outPage.node.get(PDFName.of('Contents')));
+    const streams: PDFRawStream[] = [];
+    if (contents instanceof PDFRawStream) {
+      streams.push(contents);
+    } else if (contents instanceof PDFArray) {
+      for (let i = 0; i < contents.size(); i++) {
+        const s = reopened.context.lookup(contents.get(i));
+        if (s instanceof PDFRawStream) streams.push(s);
+      }
+    }
+    const decodedAll = streams
+      .map((s) => new TextDecoder('latin1').decode(decodePDFRawStream(s).decode()))
+      .join('\n')
+      .replace(/<([0-9A-Fa-f]+)>/g, (_, hex: string) => {
+        let out = '';
+        for (let i = 0; i + 1 < hex.length; i += 2) {
+          out += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16));
+        }
+        return out;
+      });
+
+    expect(decodedAll).toContain('Alex Morgan - Senior Engineer');
+    expect(decodedAll).toContain('Based in Berlin');
+    expect(decodedAll).toContain('6 years experience in Angular');
+    expect(decodedAll).not.toContain('3 years experience in Angular');
   });
 });
